@@ -14,11 +14,11 @@ Built 2026-12-07 from Twilio's [Messaging Onboarding guide](https://www.twilio.c
 
 **How to use it**
 - Work through it one chapter at a time. Each chapter has knowledge nuggets, code you can run, gotchas, and a self-check with answers.
-- The labs need a Twilio trial or personal account.
+- **Find it in the Console** cards show where each feature lives, in both the new and legacy Twilio Console, according to the docs. The interactive tools (segment calculator, campaign checker, throughput calculator) are the hands-on part, and the Chapter 20 capstone is a 30-minute CLI exercise.
 - ⚠️ **CONFLICT** marks places where Twilio's own docs disagree. Don't quote those numbers to a customer without checking them.
 - Help Center articles (help.twilio.com) were read through Twilio's doc search, so a few are excerpts rather than full reads.
 - Code samples use the official SDKs (`twilio` for Node and Python). Check parameter names against the current SDK reference before using them in production.
-- **Reading the raw file?** It's also the source for `messaging.html`. Blocks fenced with `:::` (nuggets, quizzes, labs, widgets) show up as cards there. Rebuild with `python3 build.py`.
+- **Reading the raw file?** It's also the source for `messaging.html`. Blocks fenced with `:::` (nuggets, quizzes, Console cards, checklists, widgets) show up as cards there. Rebuild with `python3 build.py`.
 
 ---
 
@@ -233,10 +233,12 @@ Q: A customer adds one 🎉 to a 140-character promo. What happens to cost and t
 A: The emoji forces UCS-2, and the message is now 142 code units, more than 70. That's ⌈142/67⌉ = 3 segments instead of 1: 3× the cost, and 3× the throughput used per message.
 :::
 
-:::lab Lab 2: see segments for real
-1. Paste a real-world marketing message into the calculator above.
-2. Add an emoji and note the segment count.
-3. Send both versions from a trial account and compare `num_segments` in the Console logs.
+:::console Segment counts in the message logs
+- **New and legacy Console:** **Monitor → Logs → Messaging**.
+- **What to look at:**
+  - The list shows each message's direction, status and **number of segments**.
+  - Click a message's date to open **Message Details**: delivery steps (queued, then sent to the carrier), any errors or warnings, and the **Request Inspector** with the HTTP requests behind it.
+- **Hands-on:** predict segment counts with the calculator above, then compare with real messages in the logs.
 :::
 
 ---
@@ -468,6 +470,12 @@ Brands, toll-free verifications, short codes and alphanumeric registrations all 
 The right default is "only the countries we actually serve." Every extra enabled country is exposure to SMS pumping fraud, and it's free to keep them off. Treat enabling a country as a change request with a reason.
 :::
 
+:::console Account security, profiles and Geo Permissions
+- **Geo Permissions:** **Messaging → Settings → Geo Permissions**. Only Account Owners and Admins can change them, and there's no API. High-risk countries need a risk acknowledgement.
+- **Audit who changed them:** **Monitor → Insights → Audit → Audit Event Logs**, filtered on `sms-geographic-permissions.*`.
+- **Trust Hub profiles:** **Account → Customer Profiles**. That's where the Primary Business Profile is created, and only there.
+:::
+
 :::quiz
 Q: Why can't an ISV automate creating its own Primary profile?
 A: Primary profiles can only be created in the Console. They need ID and selfie verification of an authorized representative. Only Secondary profiles (one per ISV customer) can be created through the API.
@@ -645,8 +653,17 @@ Q: A customer hits 30023 every afternoon, but their Twilio volume is under the c
 A: The T-Mobile daily cap is per EIN across all providers and brands. Another vendor, or another brand on the same EIN, is using part of it. The cap resets at midnight Pacific.
 :::
 
-:::lab Lab 6: write a campaign submission
-Write a full campaign submission for a fake brand: description, 3 samples, message flow, privacy and terms language. Then grade it against the rejection list in 6.5. Then review it with a teammate.
+**Draft a campaign in the checker.** It starts with a weak submission, the kind that gets rejected. Fix it until every check passes, or load the passing example to compare. It tests against Twilio's documented field limits and pre-submission checklist, and writes the API call for you:
+
+:::widget campaign-checker
+:::
+
+:::console A2P 10DLC registration
+- **Guided registration:** **Messaging → Regulatory Compliance → Onboarding**. It walks through Customer Profile, then Brand, then Campaign, and its first questions (business location, tax ID) decide the brand type.
+- **Status of registrations:** **Messaging → Regulatory Compliance → Brands** and **→ Campaigns**. The API equivalent is the campaign's `campaign_status`.
+- **Customer Profiles (Trust Hub):** **Account → Customer Profiles**. Primary profiles can only be created here, not through the API.
+- **Get notified instead of checking:** Event Streams has an A2P collection of registration events (brand, campaign and number status). See the card in Chapter 14.
+- **Hands-on:** draft the submission in the campaign checker above. Don't submit registrations with made-up details; brand registration also charges fees.
 :::
 
 ---
@@ -727,6 +744,21 @@ A rejected toll-free verification gets priority review if it's edited and resubm
 - 527 political organizations need a Campaign Verify token, and ISVs need one per political customer.
 - Toll-free segments are 152/66 characters, not 153/67.
 - Don't put more than one toll-free number in a Messaging Service pool. That's snowshoeing.
+
+:::console Toll-free verification status
+- **New Console:** **Trust Hub → Trust Hub → Registrations** tab. Rejected requests show **Edit & resubmit** there, within the 7-day priority window.
+- **Legacy Console:** **Phone Numbers → Manage → Active numbers** → the toll-free number → **Regulatory Information**.
+- **Status meanings:**
+
+| Status | What the number can do |
+|---|---|
+| Not verified | Restricted |
+| Verification in progress | Pending |
+| Approved | Verified |
+| Rejected | Pending if resubmittable; Blocked if not; Restricted after 7 days |
+
+- **Buying a toll-free number (new Console):** **Communications → Numbers & senders → Phone Numbers → Set up a new phone number**. Choose **Business / Nonprofit / Sole Proprietor**, or toll-free numbers won't be offered.
+:::
 
 :::quiz
 Q: Toll-free verification was rejected 5 days ago. What should the customer do, and why does the timing matter?
@@ -1090,11 +1122,14 @@ Q: Which features cost extra (Engagement Suite)?
 A: Message Scheduling and Link Shortening, with click tracking. Smart Encoding, geomatch, Sticky Sender and the MMS Converter are standard Messaging Service features.
 :::
 
-:::lab Lab 11: build a service
-1. Create a Messaging Service with two numbers and Sticky Sender on.
-2. Send to your phone twice and confirm the `From` stays the same.
-3. Turn on Smart Encoding and send a message with “smart quotes”. Check `num_segments`.
-4. Schedule a message 20 minutes out, then cancel it, and watch the `canceled` callback.
+:::console Messaging Services
+- **New Console:** **Communications → Messaging → Services**. **Legacy Console:** **Messaging → Services**.
+- **Inside a service:**
+  - **Sender Pool:** the numbers, short codes, alphanumeric IDs, RCS and WhatsApp senders, and **Add Senders**.
+  - **Content Settings:** for example the **MMS Converter**.
+  - **Opt-out** tab (new) or **Opt-out management** (legacy): Advanced Opt-Out keywords and replies. ⚠️ Once Advanced Opt-Out is on, only Support can turn it off.
+  - **Delete Messaging Service:** permanent.
+- **What to look at:** which use case each existing service serves, how many senders are in its pool, and whether a 10DLC campaign is linked to it.
 :::
 
 ---
@@ -1262,10 +1297,13 @@ Q: Why validate signatures with the SDK rather than a hard-coded parameter list?
 A: Twilio adds parameters without notice, and the signature covers every parameter sent. A hard-coded list breaks the first time a new field appears.
 :::
 
-:::lab Lab 12: watch the webhooks
-1. Point a number at a webhook.site URL, or a small local server tunneled with ngrok.
-2. Text it, look at the inbound parameters, and reply with TwiML.
-3. Send an outbound message with a `StatusCallback` and watch `queued → sent → delivered`.
+:::console Inbound webhooks on a number
+- **New Console:** **Numbers & senders** → select the number → **Configuration details** → **Messaging** → **Edit configuration details**.
+- **Legacy Console:** **Phone Numbers → Manage → Active numbers** → select the number → **Messaging Configuration** → **A message comes in**.
+- **What to look at:**
+  - **Configure with:** Webhook, TwiML Bin, Function, Studio Flow or Proxy Service, and the URL and HTTP method.
+  - **Messaging Services:** if the number is in one, the service's integration settings decide whether this number-level webhook is used.
+  - **Message logs:** in Monitor → Logs → Messaging, the message's **Request Inspector** shows the webhook request Twilio sent and the response it got back.
 :::
 
 ---
@@ -1435,10 +1473,14 @@ Q: Why do you still need daily reconciliation if callbacks are configured?
 A: Callbacks can be lost (endpoint down past the retries), can arrive out of order, and never include the initial status. Some creates time out without returning a SID. Reconciliation catches all of these.
 :::
 
-:::lab Lab 14: Event Streams
-1. Create an Event Streams webhook sink in your account, or a Segment sink into a dev workspace.
-2. Subscribe it to the messaging events and send 5 messages.
-3. Compare the event payloads with the status callbacks for the same messages.
+:::console Event Streams
+- **New Console:** **Data → Event Streams → Create Event Stream**. **Legacy Console:** **Event Streams → Manage → Create new sink**.
+- **Subscriptions:** open a sink, go to the **Subscriptions** tab, then **Choose event types**. In the legacy Console it's **Create → New subscription**.
+- **What to look at:**
+  - **Sink types:** Webhook, Kinesis and Segment.
+  - **Event types under Messaging:** message status, inbound messages, and the **A2P** registration collection.
+  - **Schema versions:** each event type has its own.
+- **Remember:** sinks and subscriptions are per account. ISVs set them up in each subaccount.
 :::
 
 ---
@@ -1655,10 +1697,14 @@ Q: Which Health Score subscore does a 4% opt-out rate hurt, and what does it ris
 A: Compliance. Under 1% is healthy, and over 3% risks carrier filtering (30007). Check the content and frequency on the days opt-outs spiked.
 :::
 
-:::lab Lab 16: fire an alarm
-1. Create an alarm on error 21610 with a threshold of 1 per 5 minutes, pointed at a webhook.site URL.
-2. Text STOP to your number, then send a message to yourself.
-3. Watch the alarm fire, and look at the payload: every value is a string.
+:::console Monitoring
+- **Alarms:**
+  - **New Console:** **Monitor → Alerts → Alarms**. The **Manage alarms** tab lists existing alarms, and **Create alarm** makes a new one.
+  - **Legacy Console:** **Monitor → Alarms → Alarm history**.
+  - There's also a Monitor v2 Alarms API (up to 100 alarms per account).
+- **Messaging Insights:** **Monitor → Insights → Messaging**, with the Overview, Delivery & Errors, and Responses tabs. The Overview links to the **Deliverability Score**, **Intelligent Alerts** and the **AI Assistant**.
+- **Debugger errors:** **Monitor → Logs → Errors**.
+- **What to look at:** whether alarms exist in *each* subaccount (they don't roll up), and the top error codes in Delivery & Errors over the last 7 days.
 :::
 
 ---

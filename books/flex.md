@@ -14,7 +14,7 @@ Built 2026-12-08 from Twilio's Flex and TaskRouter documentation (twilio.com/doc
 
 **How to use it**
 - Work through one chapter at a time. Each chapter has knowledge nuggets, code, gotchas and a self-check. Each part ends with a quiz, and there's a final exam.
-- Two interactive tools: a **TaskRouter expression tester** (Chapter 5) and an **Erlang C staffing calculator** (Chapter 15).
+- Two interactive tools: a **TaskRouter expression tester** (Chapter 5) and an **Erlang C staffing calculator** (Chapter 15). **Find it in the Console** cards show where each feature lives, according to the docs.
 - ⚠️ **CONFLICT** marks places where Twilio's docs disagree. Appendix C lists all of them.
 - **Dates matter here.** Flex UI versions, messaging stacks and SSO all have end-of-life dates, and several have passed. Appendix B has the timeline as of December 2026.
 - Code follows the docs. Where the docs' search index stripped JSX from React samples, it has been restored and marked. Check against the current Flex UI API reference before shipping.
@@ -192,14 +192,16 @@ Task completed (and reported in Insights)
 - **No agents online?** The caller waits until the task's timeout, and you pay for the phone call all that time. Plan for it (Chapter 7).
 
 :::nugget Customers will change the IVR first
-The default IVR has no menu. Nearly every customer's first change is a Gather plus a Split widget feeding two or more Send to Flex widgets, each tagging the task with a different skill. That's the onboarding guide's own exercise, and a good first lab.
+The default IVR has no menu. Nearly every customer's first change is a Gather plus a Split widget feeding two or more Send to Flex widgets, each tagging the task with a different skill. That's the onboarding guide's own exercise, and a good first one to try in a trial.
 :::
 
-:::lab Lab 2: route your first call and text
-1. Create a Flex trial account (Console → Flex → Overview → Create a new Flex account).
-2. Log in to the Flex UI, set yourself to **Available**, and call the provided number. Accept the call, end it, and complete the task.
-3. Text the same number and handle the SMS task.
-4. In Console → TaskRouter, open the Workspace and look at the task in the Tasks list. Note its attributes and assignment status.
+:::console Where Flex lives in the Console
+- **Create or open Flex:** **Flex → Overview**.
+- **Routing:** **TaskRouter** (or search with "Jump to") → **Workspaces → Flex Task Assignment**. From there: **Tasks**, **TaskQueues**, **Workflows**, **Workers**, **Activities** and **Task Channels**.
+- **Front door:** **Studio → Flows**, with the **Voice IVR**, **Messaging Flow** and **Webchat Flow** defaults.
+- **Which flow a number uses:** **Phone Numbers → Manage → Active numbers** → the number → **Voice Configuration → A call comes in** (and the messaging configuration).
+- **What to look at:** the default "Everyone" queue and "Assign to Anyone" workflow, and a recent task's attributes and assignment status. Completed tasks are deleted after 5 minutes.
+- **Hands-on (Flex trial):** call or text your Flex number, then handle it in the Flex UI.
 :::
 
 :::quiz
@@ -529,10 +531,11 @@ Q: A filter expression is `customer-tier == 'gold'`. What's wrong?
 A: Hyphens aren't supported in TaskRouter expressions. Rename the attribute (for example `customer_tier`) on the task and in the expression.
 :::
 
-:::lab Lab 5: break routing on purpose
-1. In the tester, load "Queue: skills and language" and change `'support'` to `'Support'`. Note the warning.
-2. Load "Gotcha: scalar operator on an array" and fix it with `HAS`.
-3. In your Flex trial, create a queue with `target_workers` = `skills HAS 'billing'`, add `"skills": ["billing"]` to your Worker in Console, and confirm you appear in the queue's worker list.
+:::console Queues and worker attributes
+- **Queues:** **TaskRouter → Workspaces → Flex Task Assignment → TaskQueues**, then **+** to create one. Each queue has a **Queue Expression** (its `target_workers`), plus **Max Reserved Workers** and **Task Order**.
+- **Worker attributes:** **Workers** → select a worker → **Attributes** (JSON). Flex keeps skills in `routing.skills`. Editing replaces the whole JSON, so keep the existing keys.
+- **Skills in the Flex UI:** admins define skills in Flex, and supervisors assign them to agents from the **Teams** view.
+- **Hands-on:** try queue expressions in the expression tester above, including the case and array gotchas, before saving them in the Console.
 :::
 
 ---
@@ -662,11 +665,10 @@ Q: After-hours routing works in testing but switches over at the wrong time in p
 A: The `taskrouter.currentTime` and `currentHour` values are in UTC. Convert the business hours to UTC, and remember daylight saving changes.
 :::
 
-:::lab Lab 6: skills-based routing with overflow
-1. Create two queues: Sales (`routing.skills HAS 'sales'`) and Everyone (`1==1`).
-2. Edit the Workflow so tasks with `skillsNeeded == 'sales'` go to Sales with a 30-second timeout, then to Everyone.
-3. Change the IVR to ask "press 1 for sales" and send `{"skillsNeeded":"sales"}` in Send to Flex.
-4. Call in with no sales agents available and confirm the task moves to Everyone after about 30 s.
+:::console Workflows and the IVR
+- **Workflows:** **TaskRouter → Workspaces → Flex Task Assignment → Workflows**. Open one (for example **Assign to Anyone**) and use **Add a filter**. Each filter has a matching expression and ordered **routing steps**, each with a queue, a timeout and priority. There's also the **Default Queue**.
+- **IVR:** **Studio → Flows → Voice IVR**. The **Send to Flex** widget sets the Workflow, the Channel and the task **Attributes** JSON. **Publish** before testing.
+- **What to look at:** whether every filter ends with a step that has no timeout (a catch-all), and which attributes Send to Flex sends. Those attributes are the only data the Workflow can route on.
 :::
 
 ---
@@ -1007,8 +1009,11 @@ Q: Can a HIPAA customer use Email in Flex?
 A: No. Email in Flex isn't HIPAA eligible. Keep PHI-bearing email out of Flex, or use another approved path.
 :::
 
-:::lab Lab 10: agent-initiated SMS
-In your trial, use the Interactions API with `initiated_by: "agent"` to start an outbound SMS from your worker to your own phone. Reply from the phone, then close the Interaction channel and watch the task move to wrapping.
+:::console Flex channels
+- **Messaging addresses:** **Flex → Channel management → Messaging → Conversations Addresses**. That's one per SMS number, WhatsApp sender or chat site, each with a Studio or webhook integration.
+- **Webchat:** **Flex → Channel management → Webchat**: deployment keys, allowed origins, and **Launch Demo** to try a chat.
+- **Email:** **Flex → Channel management → Email**: email addresses and their routing.
+- **What to look at:** which Studio flow each address triggers, and the allowed origins on each webchat deployment key. Changing origins can disconnect live chats.
 :::
 
 ---
@@ -1131,6 +1136,12 @@ export default class SamplePlugin extends FlexPlugin {
 - **"Update minor versions" is on by default,** with 7 days' notice in Console. Patches always apply automatically; majors never do.
 - **"Be first in line"** skips the gradual rollout. Use it on dev and test accounts to catch plugin breakage early.
 - **SLAs don't cover issues caused by running an end-of-life version.**
+
+:::console Plugins and versions
+- **Installed plugins and releases:** in the Flex UI, go to **Admin → Plugins**. The Plugins Dashboard shows release history and lets you roll back.
+- **Ready-made plugins:** the **Plugin Library** in Flex Admin, for example Supervisor Barge & Coach and Dual-channel Call Recording.
+- **Flex UI version and auto-updates:** the Flex section of the Console (Flex UI versions). Check the current minor against Appendix B.
+:::
 
 :::quiz
 Q: A developer ran `twilio flex:plugins:deploy`, but agents see no change. What's missing?
@@ -1457,6 +1468,13 @@ agents_needed(120, 1800, 300, 0.80, 20)   # 120 calls / 30 min, 5-min AHT, 80/20
 
 :::nugget Erlang C overstates staff for chat
 Erlang C assumes one contact per agent and callers who never hang up. That's a reasonable fit for voice. For chat with capacity 3, it overstates the staff you need. As a rough guide, divide the traffic by effective concurrency, and then check against real handle times. Say which assumption you used whenever you share a staffing number.
+:::
+
+:::console Supervisor views
+- **Teams:** in the Flex UI left navigation, for supervisors and admins. It shows each agent's activity, current tasks and skills, with call monitoring, up to 200 agents.
+- **Real-time Queues:** in the Flex UI left navigation. Live and interval metrics per queue and channel; set the SLA threshold and short-abandon time per queue and channel.
+- **Historical reporting:** **Insights** in the Flex UI (paid plans).
+- **Hands-on:** size a team with the Erlang C calculator in this chapter, then compare its occupancy with what Real-time Queues shows during a test.
 :::
 
 :::quiz

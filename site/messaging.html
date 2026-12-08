@@ -121,6 +121,9 @@ main{min-width:0;padding:34px 40px 80px}
 .lab h5{margin:6px 0 8px;font-size:17px}
 .lab .body{font-size:15.5px;line-height:1.6}
 .lab .body ol,.lab .body ul{margin-bottom:0}
+.lab.console{background:var(--tip-bg);border:1px solid color-mix(in srgb,var(--tip) 30%,transparent)}
+.lab.console .lbl{color:var(--tip)}
+.lab.console .path{font-weight:700}
 
 /* ---------- code ---------- */
 .code{margin:20px 0 24px;border-radius:12px;overflow:hidden;background:var(--code-bg);box-shadow:0 2px 10px rgba(0,0,0,.12)}
@@ -159,6 +162,19 @@ main{min-width:0;padding:34px 40px 80px}
 .qa .grade .k{border-color:color-mix(in srgb,var(--ok) 45%,transparent);color:var(--ok)}
 .qa .grade .r{border-color:color-mix(in srgb,var(--warn) 45%,transparent);color:var(--warn)}
 .qa .grade .on{color:#fff}.qa .grade .k.on{background:var(--ok)}.qa .grade .r.on{background:var(--warn)}
+
+/* ---------- A2P campaign checker ---------- */
+.widget .tr-full{display:flex;margin-bottom:10px}
+[data-widget=cc] .opts{flex-direction:row;align-items:center}
+.widget .tr-full textarea{min-height:0;font-size:14px;text-transform:none;letter-spacing:0}
+.cc-list{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:5px;font-size:14px}
+.cc-list li{display:flex;gap:10px;align-items:baseline;line-height:1.45}
+.cc-list li b{flex:0 0 20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:12px;color:#fff;background:var(--accent)}
+.cc-list li.ok b{background:var(--ok)}.cc-list li.warn b{background:var(--warn)}
+.cc-list li.cc-g{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;font-weight:800;color:var(--faint);margin-top:8px}
+.cc-api{margin-top:14px}
+.cc-api summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--accent-2)}
+.cc-code{background:var(--code-bg);color:var(--code-ink);font:12.5px/1.55 var(--mono);padding:14px 16px;border-radius:10px;overflow-x:auto;white-space:pre;margin:10px 0 0}
 
 /* ---------- follow-along checkpoints ---------- */
 .checklist{margin:22px 0 28px;border-radius:14px;border:1px solid color-mix(in srgb,var(--ok) 35%,var(--line));background:color-mix(in srgb,var(--ok) 5%,var(--paper));padding:14px 18px;font-family:var(--sans)}
@@ -472,11 +488,11 @@ Built 2026-12-07 from Twilio's [Messaging Onboarding guide](https://www.twilio.c
 
 **How to use it**
 - Work through it one chapter at a time. Each chapter has knowledge nuggets, code you can run, gotchas, and a self-check with answers.
-- The labs need a Twilio trial or personal account.
+- **Find it in the Console** cards show where each feature lives, in both the new and legacy Twilio Console, according to the docs. The interactive tools (segment calculator, campaign checker, throughput calculator) are the hands-on part, and the Chapter 20 capstone is a 30-minute CLI exercise.
 - ⚠️ **CONFLICT** marks places where Twilio's own docs disagree. Don't quote those numbers to a customer without checking them.
 - Help Center articles (help.twilio.com) were read through Twilio's doc search, so a few are excerpts rather than full reads.
 - Code samples use the official SDKs (`twilio` for Node and Python). Check parameter names against the current SDK reference before using them in production.
-- **Reading the raw file?** It's also the source for `messaging.html`. Blocks fenced with `:::` (nuggets, quizzes, labs, widgets) show up as cards there. Rebuild with `python3 build.py`.
+- **Reading the raw file?** It's also the source for `messaging.html`. Blocks fenced with `:::` (nuggets, quizzes, Console cards, checklists, widgets) show up as cards there. Rebuild with `python3 build.py`.
 
 ---
 
@@ -691,10 +707,12 @@ Q: A customer adds one 🎉 to a 140-character promo. What happens to cost and t
 A: The emoji forces UCS-2, and the message is now 142 code units, more than 70. That's ⌈142/67⌉ = 3 segments instead of 1: 3× the cost, and 3× the throughput used per message.
 :::
 
-:::lab Lab 2: see segments for real
-1. Paste a real-world marketing message into the calculator above.
-2. Add an emoji and note the segment count.
-3. Send both versions from a trial account and compare `num_segments` in the Console logs.
+:::console Segment counts in the message logs
+- **New and legacy Console:** **Monitor → Logs → Messaging**.
+- **What to look at:**
+  - The list shows each message's direction, status and **number of segments**.
+  - Click a message's date to open **Message Details**: delivery steps (queued, then sent to the carrier), any errors or warnings, and the **Request Inspector** with the HTTP requests behind it.
+- **Hands-on:** predict segment counts with the calculator above, then compare with real messages in the logs.
 :::
 
 ---
@@ -926,6 +944,12 @@ Brands, toll-free verifications, short codes and alphanumeric registrations all 
 The right default is "only the countries we actually serve." Every extra enabled country is exposure to SMS pumping fraud, and it's free to keep them off. Treat enabling a country as a change request with a reason.
 :::
 
+:::console Account security, profiles and Geo Permissions
+- **Geo Permissions:** **Messaging → Settings → Geo Permissions**. Only Account Owners and Admins can change them, and there's no API. High-risk countries need a risk acknowledgement.
+- **Audit who changed them:** **Monitor → Insights → Audit → Audit Event Logs**, filtered on `sms-geographic-permissions.*`.
+- **Trust Hub profiles:** **Account → Customer Profiles**. That's where the Primary Business Profile is created, and only there.
+:::
+
 :::quiz
 Q: Why can't an ISV automate creating its own Primary profile?
 A: Primary profiles can only be created in the Console. They need ID and selfie verification of an authorized representative. Only Secondary profiles (one per ISV customer) can be created through the API.
@@ -1103,8 +1127,17 @@ Q: A customer hits 30023 every afternoon, but their Twilio volume is under the c
 A: The T-Mobile daily cap is per EIN across all providers and brands. Another vendor, or another brand on the same EIN, is using part of it. The cap resets at midnight Pacific.
 :::
 
-:::lab Lab 6: write a campaign submission
-Write a full campaign submission for a fake brand: description, 3 samples, message flow, privacy and terms language. Then grade it against the rejection list in 6.5. Then review it with a teammate.
+**Draft a campaign in the checker.** It starts with a weak submission, the kind that gets rejected. Fix it until every check passes, or load the passing example to compare. It tests against Twilio's documented field limits and pre-submission checklist, and writes the API call for you:
+
+:::widget campaign-checker
+:::
+
+:::console A2P 10DLC registration
+- **Guided registration:** **Messaging → Regulatory Compliance → Onboarding**. It walks through Customer Profile, then Brand, then Campaign, and its first questions (business location, tax ID) decide the brand type.
+- **Status of registrations:** **Messaging → Regulatory Compliance → Brands** and **→ Campaigns**. The API equivalent is the campaign's `campaign_status`.
+- **Customer Profiles (Trust Hub):** **Account → Customer Profiles**. Primary profiles can only be created here, not through the API.
+- **Get notified instead of checking:** Event Streams has an A2P collection of registration events (brand, campaign and number status). See the card in Chapter 14.
+- **Hands-on:** draft the submission in the campaign checker above. Don't submit registrations with made-up details; brand registration also charges fees.
 :::
 
 ---
@@ -1185,6 +1218,21 @@ A rejected toll-free verification gets priority review if it's edited and resubm
 - 527 political organizations need a Campaign Verify token, and ISVs need one per political customer.
 - Toll-free segments are 152/66 characters, not 153/67.
 - Don't put more than one toll-free number in a Messaging Service pool. That's snowshoeing.
+
+:::console Toll-free verification status
+- **New Console:** **Trust Hub → Trust Hub → Registrations** tab. Rejected requests show **Edit & resubmit** there, within the 7-day priority window.
+- **Legacy Console:** **Phone Numbers → Manage → Active numbers** → the toll-free number → **Regulatory Information**.
+- **Status meanings:**
+
+| Status | What the number can do |
+|---|---|
+| Not verified | Restricted |
+| Verification in progress | Pending |
+| Approved | Verified |
+| Rejected | Pending if resubmittable; Blocked if not; Restricted after 7 days |
+
+- **Buying a toll-free number (new Console):** **Communications → Numbers & senders → Phone Numbers → Set up a new phone number**. Choose **Business / Nonprofit / Sole Proprietor**, or toll-free numbers won't be offered.
+:::
 
 :::quiz
 Q: Toll-free verification was rejected 5 days ago. What should the customer do, and why does the timing matter?
@@ -1548,11 +1596,14 @@ Q: Which features cost extra (Engagement Suite)?
 A: Message Scheduling and Link Shortening, with click tracking. Smart Encoding, geomatch, Sticky Sender and the MMS Converter are standard Messaging Service features.
 :::
 
-:::lab Lab 11: build a service
-1. Create a Messaging Service with two numbers and Sticky Sender on.
-2. Send to your phone twice and confirm the `From` stays the same.
-3. Turn on Smart Encoding and send a message with “smart quotes”. Check `num_segments`.
-4. Schedule a message 20 minutes out, then cancel it, and watch the `canceled` callback.
+:::console Messaging Services
+- **New Console:** **Communications → Messaging → Services**. **Legacy Console:** **Messaging → Services**.
+- **Inside a service:**
+  - **Sender Pool:** the numbers, short codes, alphanumeric IDs, RCS and WhatsApp senders, and **Add Senders**.
+  - **Content Settings:** for example the **MMS Converter**.
+  - **Opt-out** tab (new) or **Opt-out management** (legacy): Advanced Opt-Out keywords and replies. ⚠️ Once Advanced Opt-Out is on, only Support can turn it off.
+  - **Delete Messaging Service:** permanent.
+- **What to look at:** which use case each existing service serves, how many senders are in its pool, and whether a 10DLC campaign is linked to it.
 :::
 
 ---
@@ -1720,10 +1771,13 @@ Q: Why validate signatures with the SDK rather than a hard-coded parameter list?
 A: Twilio adds parameters without notice, and the signature covers every parameter sent. A hard-coded list breaks the first time a new field appears.
 :::
 
-:::lab Lab 12: watch the webhooks
-1. Point a number at a webhook.site URL, or a small local server tunneled with ngrok.
-2. Text it, look at the inbound parameters, and reply with TwiML.
-3. Send an outbound message with a `StatusCallback` and watch `queued → sent → delivered`.
+:::console Inbound webhooks on a number
+- **New Console:** **Numbers & senders** → select the number → **Configuration details** → **Messaging** → **Edit configuration details**.
+- **Legacy Console:** **Phone Numbers → Manage → Active numbers** → select the number → **Messaging Configuration** → **A message comes in**.
+- **What to look at:**
+  - **Configure with:** Webhook, TwiML Bin, Function, Studio Flow or Proxy Service, and the URL and HTTP method.
+  - **Messaging Services:** if the number is in one, the service's integration settings decide whether this number-level webhook is used.
+  - **Message logs:** in Monitor → Logs → Messaging, the message's **Request Inspector** shows the webhook request Twilio sent and the response it got back.
 :::
 
 ---
@@ -1893,10 +1947,14 @@ Q: Why do you still need daily reconciliation if callbacks are configured?
 A: Callbacks can be lost (endpoint down past the retries), can arrive out of order, and never include the initial status. Some creates time out without returning a SID. Reconciliation catches all of these.
 :::
 
-:::lab Lab 14: Event Streams
-1. Create an Event Streams webhook sink in your account, or a Segment sink into a dev workspace.
-2. Subscribe it to the messaging events and send 5 messages.
-3. Compare the event payloads with the status callbacks for the same messages.
+:::console Event Streams
+- **New Console:** **Data → Event Streams → Create Event Stream**. **Legacy Console:** **Event Streams → Manage → Create new sink**.
+- **Subscriptions:** open a sink, go to the **Subscriptions** tab, then **Choose event types**. In the legacy Console it's **Create → New subscription**.
+- **What to look at:**
+  - **Sink types:** Webhook, Kinesis and Segment.
+  - **Event types under Messaging:** message status, inbound messages, and the **A2P** registration collection.
+  - **Schema versions:** each event type has its own.
+- **Remember:** sinks and subscriptions are per account. ISVs set them up in each subaccount.
 :::
 
 ---
@@ -2113,10 +2171,14 @@ Q: Which Health Score subscore does a 4% opt-out rate hurt, and what does it ris
 A: Compliance. Under 1% is healthy, and over 3% risks carrier filtering (30007). Check the content and frequency on the days opt-outs spiked.
 :::
 
-:::lab Lab 16: fire an alarm
-1. Create an alarm on error 21610 with a threshold of 1 per 5 minutes, pointed at a webhook.site URL.
-2. Text STOP to your number, then send a message to yourself.
-3. Watch the alarm fire, and look at the payload: every value is a string.
+:::console Monitoring
+- **Alarms:**
+  - **New Console:** **Monitor → Alerts → Alarms**. The **Manage alarms** tab lists existing alarms, and **Create alarm** makes a new one.
+  - **Legacy Console:** **Monitor → Alarms → Alarm history**.
+  - There's also a Monitor v2 Alarms API (up to 100 alarms per account).
+- **Messaging Insights:** **Monitor → Insights → Messaging**, with the Overview, Delivery & Errors, and Responses tabs. The Overview links to the **Deliverability Score**, **Intelligent Alerts** and the **AI Assistant**.
+- **Debugger errors:** **Monitor → Logs → Errors**.
+- **What to look at:** whether alarms exist in *each* subaccount (they don't roll up), and the top error codes in Delivery & Errors over the last 7 days.
 :::
 
 ---
@@ -2888,8 +2950,9 @@ function directive(type, arg, body){
     return '<div class="checklist" data-page="' + pid + '" data-key="' + key + '"><div class="ck-head"><span class="lbl">✅ ' + inline(arg) + '</span><span class="ck-count">' + n + "/" + items.length + "</span></div>" +
       items.map((t, i) => '<label class="ck-item"><input type="checkbox" data-i="' + i + '"' + (saved[i] ? " checked" : "") + '><span class="box"></span><span>' + inline(t) + "</span></label>").join("") + "</div>";
   }
-  if (type === "lab") {
-    return '<div class="lab"><div class="lbl">🧪 Hands-on lab</div><h5>' + inline(arg.replace(/^Lab \d+:\s*/,"").replace(/^Capstone:\s*/,"")) + '</h5><div class="body">' + render(body.join("\n")) + "</div></div>";
+  if (type === "console" || type === "lab") {
+    // "Find it in the Console" cards: where a feature lives, per the docs (new and legacy Console)
+    return '<div class="lab console"><div class="lbl">🧭 Find it in the Console</div><h5>' + inline(arg.replace(/^Lab \d+:\s*/,"").replace(/^Capstone:\s*/,"")) + '</h5><div class="body">' + render(body.join("\n")) + "</div></div>";
   }
   if (type === "quiz") {
     const qs = []; let cur = null, mode = null;
@@ -2926,6 +2989,7 @@ function directive(type, arg, body){
     if (arg === "segment-calculator") return WIDGETS.segHTML();
     if (arg === "throughput-calculator") return WIDGETS.tpHTML();
     if (arg === "taskrouter-expression") return WIDGETS.trHTML();
+    if (arg === "campaign-checker") return WIDGETS.ccHTML();
     if (arg === "erlang-c") return WIDGETS.ecHTML();
   }
   return "";
@@ -3312,6 +3376,92 @@ Object.assign(WIDGETS, {
   },
 });
 
+/* ============================ A2P campaign checker ============================ */
+// Field limits from the UsAppToPerson API reference; content checks from Twilio's
+// pre-submission checklist (error 30922) and the campaign best-practice guidance.
+Object.assign(WIDGETS, {
+  ccExample: {
+    brand: "Owl Outfitters",
+    usecase: "ACCOUNT_NOTIFICATION",
+    description: "Owl Outfitters sends order confirmations, shipping updates and delivery notices to customers who opt in at checkout on owloutfitters.example.",
+    flow: "Customers opt in on the checkout page at https://owloutfitters.example/checkout by checking an unchecked box labeled: \"Text me order updates from Owl Outfitters. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to cancel.\" The page links to our Terms (https://owloutfitters.example/sms-terms) and Privacy Policy (https://owloutfitters.example/privacy). Screenshot: https://owloutfitters.example/optin.png",
+    samples: ["Owl Outfitters: your order #4821 is confirmed. We'll text you when it ships. Reply STOP to opt out.",
+              "Owl Outfitters: order #4821 has shipped! Track it at https://owloutfitters.example/t/8Kd2. Reply STOP to opt out.", "", "", ""],
+    links: true, phone: false,
+  },
+  ccHTML(){
+    const uc = ["2FA", "ACCOUNT_NOTIFICATION", "CUSTOMER_CARE", "DELIVERY_NOTIFICATION", "FRAUD_ALERT", "HIGHER_EDUCATION",
+                "LOW_VOLUME", "MARKETING", "MIXED", "POLLING_VOTING", "PUBLIC_SERVICE_ANNOUNCEMENT", "SECURITY_ALERT"];
+    return '<div class="widget" data-widget="cc"><div class="lbl">⚙ Interactive</div><h5>A2P campaign checker</h5>' +
+      '<div class="tr-row"><label>Brand name<input class="cc-brand tr-expr" spellcheck="false"></label>' +
+      '<label>Use case<select class="cc-uc">' + uc.map(u => "<option>" + u + "</option>").join("") + "</select></label></div>" +
+      '<label class="tr-full">Campaign description (40–4096)<textarea class="cc-desc" rows="3"></textarea></label>' +
+      '<label class="tr-full">Message flow / call to action (40–2048)<textarea class="cc-flow" rows="5"></textarea></label>' +
+      '<div class="cc-samples">' + [0, 1, 2, 3, 4].map(i => '<label class="tr-full">Sample message ' + (i + 1) + (i < 2 ? " (required)" : " (optional)") + '<textarea class="cc-s" data-i="' + i + '" rows="2"></textarea></label>').join("") + "</div>" +
+      '<div class="opts"><label><input type="checkbox" class="cc-links"> Messages contain links</label><label><input type="checkbox" class="cc-phone"> Messages contain phone numbers</label>' +
+      '<label><a href="#" class="cc-load">Load a passing example</a></label><label><a href="#" class="cc-clear">Clear</a></label></div>' +
+      '<div class="cc-score"></div><ul class="cc-list"></ul>' +
+      '<details class="cc-api"><summary>Generated API call (create the campaign after the brand is APPROVED)</summary><pre class="cc-code"></pre></details></div>';
+  },
+  ccInit(root){
+    const f = c => $("." + c, root);
+    const fill = ex => {
+      f("cc-brand").value = ex.brand; f("cc-uc").value = ex.usecase; f("cc-desc").value = ex.description; f("cc-flow").value = ex.flow;
+      $$(".cc-s", root).forEach((t, i) => t.value = ex.samples[i] || ""); f("cc-links").checked = ex.links; f("cc-phone").checked = ex.phone; run();
+    };
+    const run = () => {
+      const brand = f("cc-brand").value.trim(), desc = f("cc-desc").value.trim(), flow = f("cc-flow").value.trim();
+      const samples = $$(".cc-s", root).map(t => t.value.trim()).filter(Boolean);
+      const all = samples.join(" \n ");
+      const hasUrl = s => /https?:\/\/\S+|\bwww\.\S+|\b[a-z0-9-]+\.(com|net|org|io|co|ly|me|gl|gd|at|us|app|link|example)\b(\/\S*)?/i.test(s);
+      const SHORT = /\b(bit\.ly|tinyurl\.com|goo\.gl|t\.co|ow\.ly|is\.gd|buff\.ly|rebrand\.ly|cutt\.ly|shorturl\.at)\b/i;
+      const len = (s, lo, hi, name) => s.length < lo ? [0, name + " is " + s.length + " characters; the minimum is " + lo + "."]
+                                     : s.length > hi ? [0, name + " is " + s.length + " characters; the maximum is " + hi + "."] : [1, name + ": " + s.length + " characters (" + lo + "–" + hi + ")."];
+      const checks = [
+        ["Limits", ...len(desc, 40, 4096, "Description")],
+        ["Limits", ...len(flow, 40, 2048, "Message flow")],
+        ["Limits", samples.length >= 2 && samples.length <= 5 ? 1 : 0, samples.length + " sample message" + (samples.length === 1 ? "" : "s") + " (2–5 required)."],
+        ["Limits", samples.every(s => s.length >= 20 && s.length <= 1024) ? 1 : 0, "Each sample is 20–1024 characters" + (samples.some(s => s.length < 20) ? ": at least one is too short." : samples.some(s => s.length > 1024) ? ": at least one is too long." : ".")],
+        ["Samples", brand && samples.length && samples.every(s => s.toLowerCase().includes(brand.toLowerCase())) ? 1 : 0, "Every sample names the brand" + (brand ? " (“" + brand + "”)." : ": enter a brand name.")],
+        ["Samples", samples.some(s => /\b(stop|unsubscribe|opt[ -]?out)\b/i.test(s)) ? 1 : 0, "At least one sample includes opt-out language (e.g. “Reply STOP to opt out”)."],
+        ["Samples", !SHORT.test(all) ? 1 : 0, "No public URL shorteners (bit.ly, TinyURL…) in samples; use a branded domain."],
+        ["Samples", (f("cc-links").checked === samples.some(hasUrl)) ? 1 : 2, "“Contains links” " + (f("cc-links").checked ? "is checked" : "isn't checked") + (samples.some(hasUrl) ? " and a sample has a link." : " and no sample has a link.") + (f("cc-links").checked === samples.some(hasUrl) ? "" : " Make them consistent.")],
+        ["Message flow", /(check ?box|checkbox|web ?form|website|online|sign[- ]?up|checkout|text(ing)? [A-Z]{2,}|keyword|verbal|phone call|paper|in[- ]store|qr code|app\b|in-app)/i.test(flow) ? 1 : 0, "Describes how people opt in (web form, checkbox, keyword, verbal, paper, QR, in-app…)."],
+        ["Message flow", hasUrl(flow) ? 1 : 0, "Links to where the opt-in happens (or to hosted screenshots of it)."],
+        ["Message flow", /privacy/i.test(flow) ? 1 : 0, "Links to the privacy policy."],
+        ["Message flow", /terms/i.test(flow) ? 1 : 0, "Links to the terms and conditions."],
+        ["Message flow", /(msg|message)s? (&|and) data rates may apply/i.test(flow) ? 1 : 0, "Includes “Msg & data rates may apply”."],
+        ["Message flow", /(frequency|freq\b|varies|per (day|week|month)|\/(wk|mo)\b|\d+ ?(msgs?|messages))/i.test(flow) ? 1 : 0, "States message frequency."],
+        ["Message flow", /\bhelp\b/i.test(flow) && /\bstop\b/i.test(flow) ? 1 : 0, "Mentions HELP and STOP."],
+        ["Message flow", !/pre[- ]?(checked|selected|ticked)/i.test(flow) || /not pre[- ]?(checked|selected)|unchecked/i.test(flow) ? 1 : 0, "No pre-checked consent boxes (consent must be an active choice)."],
+        ["Message flow", brand && flow.toLowerCase().includes(brand.toLowerCase()) ? 1 : 2, "The flow names the brand the customer is agreeing to hear from."],
+      ];
+      const fails = checks.filter(c => c[1] === 0).length, warns = checks.filter(c => c[1] === 2).length;
+      f("cc-score").innerHTML = '<div class="tr-verdict ' + (fails ? "no" : "yes") + '">' + (fails ? "✗ " + fails + " issue" + (fails > 1 ? "s" : "") + " to fix" : "✓ Ready for review") +
+        "<span>" + (checks.length - fails - warns) + " of " + checks.length + " checks pass" + (warns ? " · " + warns + " warning" + (warns > 1 ? "s" : "") : "") + ". Reviewers also open every link, which this can't do.</span></div>";
+      let group = "";
+      f("cc-list").innerHTML = checks.map(([g, ok, msg]) => (g !== group ? '<li class="cc-g">' + (group = g) + "</li>" : "") +
+        '<li class="' + (ok === 1 ? "ok" : ok === 2 ? "warn" : "bad") + '"><b>' + (ok === 1 ? "✓" : ok === 2 ? "!" : "✗") + "</b>" + esc(msg) + "</li>").join("");
+      const py = (s) => JSON.stringify(s);
+      f("cc-code").textContent =
+        'campaign = client.messaging.v1.services("MGxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx").us_app_to_person.create(\n' +
+        '    brand_registration_sid="BNxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",   # must be APPROVED\n' +
+        "    us_app_to_person_usecase=" + py(f("cc-uc").value) + ",\n" +
+        "    description=" + py(desc) + ",\n" +
+        "    message_flow=" + py(flow) + ",\n" +
+        "    message_samples=[\n" + samples.map(s => "        " + py(s) + ",").join("\n") + "\n    ],\n" +
+        "    has_embedded_links=" + (f("cc-links").checked ? "True" : "False") + ",\n" +
+        "    has_embedded_phone=" + (f("cc-phone").checked ? "True" : "False") + ",\n)\n" +
+        "print(campaign.sid, campaign.campaign_status)";
+    };
+    $$("input,select,textarea", root).forEach(el => el.addEventListener("input", run));
+    f("cc-load").onclick = e => { e.preventDefault(); fill(WIDGETS.ccExample); };
+    f("cc-clear").onclick = e => { e.preventDefault(); fill({ brand: "", usecase: "MARKETING", description: "", flow: "", samples: [], links: false, phone: false }); };
+    fill({ brand: "Owl Outfitters", usecase: "MARKETING", description: "We send promotional texts to our customers.",
+           flow: "Customers sign up on our website.", samples: ["20% off this weekend only! bit.ly/owl-sale", "New arrivals are in. Shop now!"], links: true, phone: false });
+  },
+});
+
 /* ============================ part quizzes & final exam ============================ */
 const TYPE_LABEL = { MC: "Multiple choice", MULTI: "Select all that apply", FILL: "Fill in the blank" };
 const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -3503,6 +3653,7 @@ function renderPage(p, anchor){
   $$('[data-widget="tp"]', view).forEach(WIDGETS.tpInit);
   $$('[data-widget="tr"]', view).forEach(WIDGETS.trInit);
   $$('[data-widget="ec"]', view).forEach(WIDGETS.ecInit);
+  $$('[data-widget="cc"]', view).forEach(WIDGETS.ccInit);
   $$(".exam", view).forEach(el => examInit(el, p));
   const mark = $("#mark");
   if (mark) mark.onclick = () => {
