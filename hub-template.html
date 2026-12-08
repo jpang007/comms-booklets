@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twilio onboarding booklets</title>
+<style>
+:root{--bg:#f4f1ea;--paper:#fffdf8;--ink:#1c2230;--muted:#5d6577;--faint:#8a91a0;--line:#e6e1d6;--accent:#f22f46;--ok:#15803d;
+  --shadow:0 1px 2px rgba(20,24,36,.06),0 8px 28px rgba(20,24,36,.07);
+  --serif:"Iowan Old Style","Charter","Palatino Linotype",Georgia,serif;--sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0f18;--paper:#131a27;--ink:#e5e9f1;--muted:#a3acbd;--faint:#7a8396;--line:#253047;--shadow:0 8px 28px rgba(0,0,0,.35)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+.wrap{max-width:1040px;margin:0 auto;padding:40px 24px 70px}
+.hero{border-radius:20px;overflow:hidden;color:#fff;padding:54px 56px 46px;box-shadow:var(--shadow);
+  background:radial-gradient(1200px 400px at 10% -20%,#ff4d62 0%,transparent 60%),radial-gradient(900px 400px at 110% 0%,#3b5bff 0%,transparent 55%),#121c2d}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:1.6px;color:#ffb3bd;font-weight:800}
+h1{font-family:var(--serif);font-size:46px;line-height:1.08;margin:12px 0 12px;letter-spacing:-.6px}
+.hero p{font-size:17px;color:#c9d3e6;max-width:620px;line-height:1.55;margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px;margin-top:26px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:24px 24px 20px;text-decoration:none;color:var(--ink);box-shadow:var(--shadow);
+  display:flex;flex-direction:column;transition:transform .15s,border-color .15s}
+.card:hover{transform:translateY(-2px);border-color:var(--accent)}
+.icon{width:46px;height:46px;border-radius:12px;background:var(--accent);display:grid;place-items:center;font-size:22px;margin-bottom:14px}
+.card h2{font-family:var(--serif);font-size:25px;margin:0 0 8px;letter-spacing:-.3px}
+.card p{margin:0 0 16px;color:var(--muted);font-size:14.5px;line-height:1.55;flex:1}
+.meta{display:flex;gap:14px;font-size:12.5px;color:var(--faint);font-weight:600;margin-bottom:12px}
+.bar{height:6px;border-radius:6px;background:color-mix(in srgb,var(--ink) 9%,transparent);overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#16a34a,#4ade80)}
+.prog{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:8px;font-weight:600}
+.go{margin-top:16px;font-weight:800;color:var(--accent);font-size:14px}
+footer{margin-top:34px;color:var(--faint);font-size:13px;line-height:1.6}
+@media (max-width:600px){.wrap{padding:16px 10px 50px}.hero{padding:34px 24px}h1{font-size:34px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div class="eyebrow">Twilio · Onboarding series</div>
+    <h1>Onboarding booklets</h1>
+    <p>Self-paced guides built from Twilio's docs, each with chapters, knowledge nuggets, runnable code, interactive tools, part quizzes and a final exam. Your progress is saved in this browser.</p>
+  </div>
+  <div class="grid" id="grid"></div>
+  <footer>Open a booklet in a desktop or mobile browser. File previews in Slack, Drive or email can't run them.<br>Unofficial study aid built from public Twilio documentation. It isn't an official Twilio resource, so check the linked docs before quoting numbers to a customer.</footer>
+</div>
+<script>
+const BOOKS = /*BOOKS_JSON*/[];
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const get = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } };
+document.getElementById("grid").innerHTML = BOOKS.map(b => {
+  const done = Object.entries(get(b.storage + ":done")).filter(([k, v]) => v && k.startsWith("ch-")).length;
+  const exams = get(b.storage + ":exam");
+  const passed = Object.values(exams).filter(r => r && r.attempts).length;
+  const pct = b.chapters ? Math.round(100 * done / b.chapters) : 0;
+  return '<a class="card" href="' + esc(b.id) + '.html"><div class="icon">' + esc(b.icon || "📘") + "</div><h2>" + esc(b.short) + "</h2><p>" + esc(b.blurb) + "</p>" +
+    '<div class="meta"><span>' + b.chapters + " chapters</span><span>" + b.quizzes + " quizzes</span></div>" +
+    '<div class="bar"><i style="width:' + pct + '%"></i></div><div class="prog"><span>' + done + "/" + b.chapters + " chapters read</span><span>" + passed + "/" + b.quizzes + " quizzes taken</span></div>" +
+    '<div class="go">' + (done ? "Continue →" : "Start reading →") + "</div></a>";
+}).join("");
+</script>
+</body>
+</html>
