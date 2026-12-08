@@ -160,6 +160,22 @@ main{min-width:0;padding:34px 40px 80px}
 .qa .grade .r{border-color:color-mix(in srgb,var(--warn) 45%,transparent);color:var(--warn)}
 .qa .grade .on{color:#fff}.qa .grade .k.on{background:var(--ok)}.qa .grade .r.on{background:var(--warn)}
 
+/* ---------- follow-along checkpoints ---------- */
+.checklist{margin:22px 0 28px;border-radius:14px;border:1px solid color-mix(in srgb,var(--ok) 35%,var(--line));background:color-mix(in srgb,var(--ok) 5%,var(--paper));padding:14px 18px;font-family:var(--sans)}
+.checklist.done{border-color:var(--ok)}
+.ck-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.ck-head .lbl{font-size:12px;text-transform:uppercase;letter-spacing:1.2px;font-weight:800;color:var(--ok)}
+.ck-count{font:700 12px var(--mono);color:var(--faint)}
+.ck-item{position:relative;display:flex;gap:12px;align-items:flex-start;padding:7px 0;font-size:15px;line-height:1.5;cursor:pointer;border-top:1px dashed var(--line)}
+.ck-item:first-of-type{border-top:none}
+.ck-item input{position:absolute;opacity:0;pointer-events:none}
+.ck-item .box{flex:0 0 18px;height:18px;margin-top:2px;border:2px solid var(--faint);border-radius:5px;display:grid;place-items:center}
+.ck-item input:checked+.box{background:var(--ok);border-color:var(--ok)}
+.ck-item input:checked+.box::after{content:"✓";color:#fff;font-size:12px;font-weight:800}
+.ck-item input:checked~span:last-child{color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--ok) 60%,transparent)}
+.ck-item input:focus-visible+.box{outline:2px solid var(--ok);outline-offset:2px}
+.ck-item code{font-family:var(--mono);font-size:.85em;background:color-mix(in srgb,var(--accent) 9%,transparent);padding:1px 5px;border-radius:4px}
+
 /* ---------- TaskRouter expression tester ---------- */
 .tr-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
 .widget .tr-row label,.widget .tr-full,.widget .tr-attrs label{flex-direction:column;align-items:stretch;gap:5px;font-size:12px;color:var(--faint);text-transform:uppercase;letter-spacing:.8px;font-weight:700}
@@ -606,6 +622,15 @@ function directive(type, arg, body){
   if (type === "nugget") {
     if (CTX) CTX.nuggets.push({ title: arg, body: body.join("\n") });
     return '<div class="nugget" id="nug-' + slug(arg) + '"><div class="lbl">💎 Knowledge nugget</div><h5>' + inline(arg) + '</h5><div class="body">' + render(body.join("\n")) + "</div></div>";
+  }
+  if (type === "checklist") {
+    // Follow-along checkpoints; ticks are saved per page in localStorage
+    const pid = CTX ? CTX.id : "x", key = slug(arg);
+    const saved = (store.get("check", {})[pid] || {})[key] || {};
+    const items = body.map(l => l.match(/^- \[( |x)\]\s+(.*)$/)).filter(Boolean).map(m => m[2]);
+    const n = items.filter((_, i) => saved[i]).length;
+    return '<div class="checklist" data-page="' + pid + '" data-key="' + key + '"><div class="ck-head"><span class="lbl">✅ ' + inline(arg) + '</span><span class="ck-count">' + n + "/" + items.length + "</span></div>" +
+      items.map((t, i) => '<label class="ck-item"><input type="checkbox" data-i="' + i + '"' + (saved[i] ? " checked" : "") + '><span class="box"></span><span>' + inline(t) + "</span></label>").join("") + "</div>";
   }
   if (type === "lab") {
     return '<div class="lab"><div class="lbl">🧪 Hands-on lab</div><h5>' + inline(arg.replace(/^Lab \d+:\s*/,"").replace(/^Capstone:\s*/,"")) + '</h5><div class="body">' + render(body.join("\n")) + "</div></div>";
@@ -1205,7 +1230,8 @@ function renderPage(p, anchor){
                 : p.kind === "quiz" ? (p.final ? "Whole book · Final exam" : esc(p.part.label + " · " + p.part.name + " · Review")) : "Appendix " + esc(p.num);
   const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
   const counts = [plural(p.nuggets.length, "nugget"), plural((p.md.match(/^```/gm) || []).length / 2, "snippet"), plural((p.md.match(/^Q:/gm) || []).length, "question")];
-  let meta = "<span>⏱ <b>" + mins + " min</b> read</span>" + (p.kind === "chapter" ? counts.map(c => "<span>" + c + "</span>").join("") : "");
+  const lab = /:::checklist/.test(p.md) && p.md.match(/about (\d+) minutes/);   // hands-on chapters state their own time
+  let meta = lab ? "<span>🛠 <b>~" + lab[1] + " min</b> hands-on</span>" : "<span>⏱ <b>" + mins + " min</b> read</span>" + (p.kind === "chapter" ? counts.map(c => "<span>" + c + "</span>").join("") : "");
   if (p.kind === "quiz") {
     const types = [...new Set(p.exam.map(q => q.type))];
     meta = "<span><b>" + p.exam.length + "</b> questions</span><span>~" + Math.ceil(p.exam.length * 0.75) + " min</span><span>" + types.map(t => TYPE_LABEL[t].toLowerCase()).join(" · ") + "</span><span>Pass mark: 80%</span>";
@@ -1303,6 +1329,16 @@ document.addEventListener("click", e => {
   }
   const qq = e.target.closest(".qq");
   if (qq) { qq.parentElement.classList.toggle("open"); return; }
+  const ck = e.target.closest(".ck-item input");
+  if (ck) {
+    const list = ck.closest(".checklist"), pid = list.dataset.page, key = list.dataset.key;
+    const all = store.get("check", {}); all[pid] = all[pid] || {}; all[pid][key] = all[pid][key] || {};
+    all[pid][key][ck.dataset.i] = ck.checked; store.set("check", all);
+    const boxes = $$(".ck-item input", list);
+    $(".ck-count", list).textContent = boxes.filter(b => b.checked).length + "/" + boxes.length;
+    list.classList.toggle("done", boxes.every(b => b.checked));
+    return;
+  }
   const gb = e.target.closest(".grade button");
   if (gb) {
     const card = gb.closest(".qcard"), quiz = gb.closest(".quiz"), pid = quiz.dataset.page, i = card.dataset.i;
@@ -1354,7 +1390,7 @@ $("#theme").onclick = () => {
   document.documentElement.dataset.theme = t; store.set("theme", t);
 };
 $("#reset").onclick = () => {
-  if (confirm("Clear chapter completion and quiz progress?")) { ["done", "quiz", "exam", "last"].forEach(k => localStorage.removeItem(PREFIX + k)); buildNav(); route(); }
+  if (confirm("Clear chapter completion and quiz progress?")) { ["done", "quiz", "exam", "check", "last"].forEach(k => localStorage.removeItem(PREFIX + k)); buildNav(); route(); }
 };
 document.documentElement.dataset.theme = store.get("theme", matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 document.title = META.short + " · Onboarding booklet";

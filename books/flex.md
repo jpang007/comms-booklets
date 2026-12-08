@@ -54,7 +54,7 @@ Built 2026-12-08 from Twilio's Flex and TaskRouter documentation (twilio.com/doc
 
 **Part V: Capstone**
 
-19. Running a Flex onboarding end to end
+19. Capstone: route your first task in 30 minutes
 
 **Quizzes:** a 5-question review after each of Parts I–IV, plus a 12-question final exam. They mix multiple choice, select-all-that-apply and fill-in-the-blank questions.
 
@@ -1686,63 +1686,201 @@ REF: 18
 
 # Part V: Capstone
 
-## Chapter 19: Running a Flex onboarding end to end
+## Chapter 19: Capstone: route your first task in 30 minutes
 
-### 19.1 Discovery questions
-1. **Channels and volumes:** voice, SMS, WhatsApp, chat, email. Peak contacts per interval, AHT, seasonality.
-2. **People:**
-   - how many agents and supervisors, and in how many sites
-   - full-time or part-time (affects pricing)
-   - languages and skills
-   - blended or single-channel agents
-3. **Routing rules:**
-   - VIPs and priority, preferred or known agents
-   - overflow, after-hours, callbacks, holidays (all in UTC)
-4. **Current state:** today's ACD, IVR and recording, any Flex UI version and plugins, the messaging stack, the SSO setup.
-5. **Integrations:** CRM screen-pops, data dips, WFM, BI and warehouse (Segment).
-6. **Compliance:** HIPAA, PCI payments, recording retention and consent, data residency.
-7. **Reporting:** which KPIs, defined how (SLA thresholds, short abandon), and who looks at them, live and historical.
+**What you'll do:** use the Twilio CLI against a Flex trial to give yourself a skill, create a queue and a workflow, route a task to your own Flex screen, and then break the routing on purpose and read the events to see why. Each step takes a few minutes and ends with a checkpoint.
 
-:::nugget Ask how they measure SLA today
-"80/20" means different things in different centers: short abandons included or not, measured per queue or overall, real-time or historical. Agree the definition before configuring Real-time Queues and Insights. Otherwise the first dashboard review turns into an argument about the numbers.
+**You need:**
+- a Flex account (Console → Flex → Overview → create a Flex account; it starts as a free trial)
+- the Flex UI open in a browser tab
+- about 30 minutes
+
+### Step 1: Connect the CLI to your Flex account (3 min)
+```bash title="Install and log in to the Flex account"
+brew tap twilio/brew && brew install twilio jq
+twilio login                     # use the Flex account's Account SID and Auth Token; name the profile "flex"
+twilio profiles:use flex
+```
+
+```bash title="Find the Workspace and your Worker"
+export WS=$(twilio api:taskrouter:v1:workspaces:list -o json | jq -r '.[0].sid')
+echo "$WS"                       # WS… ("Flex Task Assignment"; a Flex account has exactly one)
+
+twilio api:taskrouter:v1:workspaces:workers:list --workspace-sid "$WS" --properties sid,friendlyName,activityName,available
+export WK=WKxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx    # your own Worker's SID from the list
+```
+Log in to the Flex UI first if you're not listed yet. Workers are created on first login.
+
+:::checklist Checkpoint: connected
+- [ ] `WS` holds the Workspace SID
+- [ ] You found your own Worker in the list and exported `WK`
 :::
 
-### 19.2 Design doc template
-1. Business context, channels, volumes, and staffing math (Erlang C, with stated assumptions)
-2. Accounts: dev, staging and prod; pricing plan per account; support plan
-3. Identity: SSO provider, claims, who owns each Worker attribute, roles and teams
-4. TaskRouter:
-   - Activities
-   - Task Channels and capacity (the blending policy)
-   - queues with their target_workers expressions
-   - Workflows as JSON, with timeouts and catch-all paths
-5. Front door: Studio flows per channel, Send to Flex attributes, after-hours handling, task timeouts
-6. Channels: voice (Dialpad, transfers, recording, Pay), Conversations addresses, Webchat, email
-7. UI: plugins (Library vs custom), CRM integration, theme, strings
-8. Back end: Functions, token validation, secrets, Configuration API changes
-9. Reporting: Real-time Queues SLA settings, Insights attributes, Event Streams (Segment)
-10. Operations: network tests, supported browsers and VDI, Debugger, escalation path, change management (deploy → release → refresh)
-11. Compliance and security
-12. Rollout plan, risks and open items
+### Step 2: Look around (3 min)
+```bash title="The objects a new Flex account starts with"
+twilio api:taskrouter:v1:workspaces:activities:list  --workspace-sid "$WS" --properties sid,friendlyName,available
+twilio api:taskrouter:v1:workspaces:task-queues:list --workspace-sid "$WS" --properties sid,friendlyName,targetWorkers
+twilio api:taskrouter:v1:workspaces:workflows:list   --workspace-sid "$WS" --properties sid,friendlyName
+```
+Match what you see to Chapter 2's list of defaults: Offline, Available, Unavailable and Break; the **Everyone** queue (`1==1`); and the **Assign to Anyone** workflow.
 
-### 19.3 Capstone exercise
-:::lab Capstone: Northwind Insurance
-Northwind Insurance (fictional) is moving 240 agents across 3 sites to Flex:
-- **Voice:** about 1,800 calls per 30-minute peak, 6-minute AHT, target 80% in 30 s. Claims calls jump the queue. Spanish-speaking callers need Spanish agents.
-- **Claims adjusters:** each customer with an open claim should reach their own adjuster for 20 seconds, then the claims team.
-- **SMS and webchat** for policy questions, with blended agents (voice 1 + chat 2).
-- **Card payments** on renewal calls.
-- **Salesforce** screen-pops, and reporting into their Segment warehouse.
+```bash title="Save the IDs you'll need"
+export EVERYONE=$(twilio api:taskrouter:v1:workspaces:task-queues:list --workspace-sid "$WS" --friendly-name Everyone -o json | jq -r '.[0].sid')
+export AVAILABLE=$(twilio api:taskrouter:v1:workspaces:activities:list --workspace-sid "$WS" --friendly-name Available -o json | jq -r '.[0].sid')
+export OFFLINE=$(twilio api:taskrouter:v1:workspaces:activities:list --workspace-sid "$WS" --friendly-name Offline -o json | jq -r '.[0].sid')
+```
 
-Write the design doc using 19.2. Include:
-- the Workflow JSON
-- the queue expressions
-- an Erlang C staffing estimate
-- the SSO claims
-- the plugin list
-- the go-live plan
+:::checklist Checkpoint: defaults
+- [ ] You found the four default Activities, the Everyone queue and the Assign to Anyone workflow
+- [ ] `EVERYONE`, `AVAILABLE` and `OFFLINE` are exported
+:::
 
-Then check it against every chapter's gotchas, and review it with a teammate.
+### Step 3: Give yourself a skill, without wiping your attributes (5 min)
+**Updating attributes replaces the whole JSON.** Your Worker's attributes already hold things Flex needs (`contact_uri`, email, name). So fetch them, add the skill, and write everything back:
+
+```bash title="Fetch, merge with jq, update"
+twilio api:taskrouter:v1:workspaces:workers:fetch --workspace-sid "$WS" --sid "$WK" -o json | jq -r '.[0].attributes' | jq .
+
+NEW_ATTRS=$(twilio api:taskrouter:v1:workspaces:workers:fetch --workspace-sid "$WS" --sid "$WK" -o json \
+  | jq -r '.[0].attributes' | jq -c '.routing.skills = ["sales"]')
+twilio api:taskrouter:v1:workspaces:workers:update --workspace-sid "$WS" --sid "$WK" --attributes "$NEW_ATTRS"
+```
+In the Flex UI, open **Teams** and look at yourself. `sales` now shows as a skill.
+
+:::checklist Checkpoint: skill
+- [ ] Your attributes still have `contact_uri` and the other original fields, plus `"routing":{"skills":["sales"]}`
+- [ ] Teams shows the `sales` skill on your Worker
+:::
+
+### Step 4: Create a Sales queue and check who's in it (4 min)
+Predict the result first, using the expression tester in Chapter 5:
+
+```bash title="Create the queue, then ask TaskRouter who matches"
+export SALES=$(twilio api:taskrouter:v1:workspaces:task-queues:create --workspace-sid "$WS" \
+  --friendly-name Sales --target-workers "routing.skills HAS 'sales'" -o json | jq -r '.[0].sid')
+
+twilio api:taskrouter:v1:workspaces:workers:list --workspace-sid "$WS" \
+  --target-workers-expression "routing.skills HAS 'sales'" --properties friendlyName,activityName
+```
+
+:::checklist Checkpoint: queue
+- [ ] The Sales queue exists with `routing.skills HAS 'sales'`
+- [ ] The target-workers check lists you, and only you
+:::
+
+### Step 5: Create a workflow with escalation (5 min)
+```bash title="Write the workflow JSON and create it"
+cat > workflow.json <<EOF
+{
+  "task_routing": {
+    "filters": [
+      {
+        "filter_friendly_name": "Sales",
+        "expression": "skillsNeeded == 'sales'",
+        "targets": [
+          { "queue": "$SALES", "timeout": 30 },
+          { "queue": "$EVERYONE" }
+        ]
+      }
+    ],
+    "default_filter": { "queue": "$EVERYONE" }
+  }
+}
+EOF
+
+export WF=$(twilio api:taskrouter:v1:workspaces:workflows:create --workspace-sid "$WS" \
+  --friendly-name "Capstone Routing" --task-reservation-timeout 20 \
+  --configuration "$(cat workflow.json)" -o json | jq -r '.[0].sid')
+echo "$WF"
+```
+Read it the way TaskRouter will:
+1. Sales tasks wait up to **30 s, measured from the task's age**, in Sales.
+2. Then they move to Everyone, through the **no-timeout catch-all target**.
+3. Anything else uses the default filter.
+
+:::checklist Checkpoint: workflow
+- [ ] The Capstone Routing workflow was created (`WF` starts with `WW`)
+- [ ] You can explain why the Sales filter ends with a target that has no timeout
+:::
+
+### Step 6: Route a task to yourself (5 min)
+Set yourself **Available** in the Flex UI, then create a task the way Studio's Send to Flex would:
+
+```bash title="Create a sales task"
+export TASK=$(twilio api:taskrouter:v1:workspaces:tasks:create --workspace-sid "$WS" --workflow-sid "$WF" \
+  --task-channel default --attributes '{"skillsNeeded":"sales","name":"Capstone customer"}' \
+  -o json | jq -r '.[0].sid')
+```
+1. Flex rings with a task for "Capstone customer". **Accept** it, then **Complete** it.
+2. Read the task's story:
+
+```bash title="The task's events, oldest first"
+twilio api:taskrouter:v1:workspaces:events:list --workspace-sid "$WS" --task-sid "$TASK" -o json \
+  | jq -r 'reverse | .[] | "\(.eventType)  \(.description)"'
+```
+You should see `task.created`, `workflow.target-matched` (the Sales filter), `task-queue.entered`, `reservation.created`, `reservation.accepted` and then `task.completed`.
+
+:::checklist Checkpoint: first task
+- [ ] The task rang in Flex, and you accepted and completed it
+- [ ] The events show the Sales filter matching, and the reservation being accepted
+:::
+
+### Step 7: Break it on purpose (5 min)
+Run each drill, predict what happens, then read the events with the command from Step 6:
+
+1. **Escalation.**
+   - Set yourself **Offline** in Flex and create another sales task (same command as Step 6).
+   - After 30 s the events show `workflow.timeout` and the task moving to **Everyone**.
+   - Set yourself **Available** again: it rings, through Everyone this time.
+2. **The typo.** Create a task with `--attributes '{"skilsNeeded":"sales","name":"Typo customer"}'`.
+   - The misspelled key matches no filter, so it quietly takes the **default filter** to Everyone.
+   - Nothing errors. That's Chapter 5's "missing attributes are null" in practice.
+3. **The missed reservation.**
+   - Create one more sales task, and **don't accept it**.
+   - After the 20 s reservation timeout, TaskRouter moves you to **Offline**, the Workspace's Timeout Activity. Check with the command below.
+
+```bash title="Check your Activity, then set yourself back to Available"
+twilio api:taskrouter:v1:workspaces:workers:fetch --workspace-sid "$WS" --sid "$WK" --properties activityName,available
+twilio api:taskrouter:v1:workspaces:workers:update --workspace-sid "$WS" --sid "$WK" --activity-sid "$AVAILABLE"
+```
+
+:::checklist Checkpoint: break-fix drills
+- [ ] The escalation drill showed `workflow.timeout` and a move to Everyone after about 30 s
+- [ ] The typo drill landed in Everyone through the default filter, with no error
+- [ ] The missed reservation moved you to Offline, and you set yourself back to Available
+:::
+
+### Step 8: Clean up (2 min)
+```bash title="Cancel leftovers, remove the lab objects, drop the skill"
+for t in $(twilio api:taskrouter:v1:workspaces:tasks:list --workspace-sid "$WS" --assignment-status pending -o json | jq -r '.[].sid'); do
+  twilio api:taskrouter:v1:workspaces:tasks:update --workspace-sid "$WS" --sid "$t" --assignment-status canceled --reason "capstone cleanup"
+done
+twilio api:taskrouter:v1:workspaces:workflows:remove   --workspace-sid "$WS" --sid "$WF"
+twilio api:taskrouter:v1:workspaces:task-queues:remove --workspace-sid "$WS" --sid "$SALES"
+```
+To remove the skill, repeat Step 3 with `jq -c 'del(.routing.skills)'`.
+
+:::checklist Checkpoint: wrap-up
+- [ ] No lab tasks are left pending
+- [ ] The Capstone Routing workflow and the Sales queue are removed
+:::
+
+### Bonus: a real call (5 min)
+Call your Flex number from your phone. The default **Voice IVR** flow sends it through **Assign to Anyone** to the Everyone queue. Press through the trial message, then accept, hold, unhold, hang up, wrap up and complete in Flex. Then read that task's events too.
+
+### What you just practiced
+
+| Step | What it showed | Chapter |
+|---|---|---|
+| 2 | The default Flex objects | 2, 4 |
+| 3 | Attributes are replaced wholesale, so fetch and merge | 4 |
+| 4 | Queue expressions and `TargetWorkersExpression` debugging | 5 |
+| 5 | Filters, targets, timeouts from task age, catch-alls | 6 |
+| 6 | Task → reservation → accept → complete, as events | 7 |
+| 7 | Escalation, silent typos, and the Timeout Activity | 5, 6, 7 |
+
+:::nugget Read the events first
+Every routing question this capstone raised was answered by the task's events. On a customer escalation, ask for **one Task SID** and run the Step 6 events command before opening the Workflow JSON. It usually shows straight away which filter matched, which queue the task waited in, and why the reservation ended.
 :::
 
 ---

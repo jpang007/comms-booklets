@@ -56,7 +56,7 @@ Built 2026-12-07 from Twilio's [Messaging Onboarding guide](https://www.twilio.c
 
 **Part V: Capstone**
 
-20. Running a customer onboarding end to end
+20. Capstone: a messaging program in 30 minutes
 
 **Quizzes:** a 5-question review after each of Parts I–IV, plus a 12-question final exam after the capstone. They mix multiple choice, select-all-that-apply and fill-in-the-blank questions.
 
@@ -1903,56 +1903,176 @@ REF: 18
 
 # Part V: Capstone
 
-## Chapter 20: Running a customer onboarding end to end
+## Chapter 20: Capstone: a messaging program in 30 minutes
 
-### 20.1 How the milestones map to an engagement
+**What you'll do:** use the Twilio CLI to stand up the core of a messaging program: a Messaging Service, a send, live status callbacks, segments, a reply and an opt-out. Each step takes a few minutes and ends with a checkpoint. It all runs from the terminal, plus your phone and one browser tab.
 
-| Week | Milestone | What you deliver |
-|---|---|---|
-| 1 | Foundations | Discovery: use cases, volumes, geographies, one-way or two-way, B2C or ISV, current senders, consent method |
-| 1–3 | Sender strategy | Sender recommendation plus a **registration plan with owners and dates**. Start short codes and toll-free verification on day 1 |
-| 2–4 | Build | **Architecture doc**: hierarchy, Messaging Services, keys, data flow |
-| 4–6 | Build | Working sessions: webhooks, callbacks, opt-out handling, test sends |
-| 6–8 | Monitor | Insights baseline, alarms, error runbook, deliverability review, handoff |
+**You need:**
+- a Twilio account (a trial is fine)
+- your mobile phone, verified in the account
+- about 30 minutes
 
-### 20.2 Discovery questions
-1. **Use cases:** marketing, notifications, OTP, care, commerce? A mix?
-2. **Direction:** one-way or two-way? Who handles replies (webhook, Studio, Conversations, Flex)?
-3. **Geography:** which countries, and what's the US/CA vs international split?
-4. **Volume:** peak per hour and per day, and burst events like flash sales?
-5. **Customer type:** direct sender, or an ISV sending for its customers?
-6. **Current state:** existing senders, numbers to port, delivery rate, complaint history, other providers on the same EIN (that affects the T-Mobile cap)?
-7. **Consent:** how is it collected, can they prove it, and where do opt-outs live?
-8. **Data:** where does message data need to land? Warehouse? Segment? Retention or redaction needs?
+> ⚠️ **On a trial**, you can only text verified numbers, messages carry a trial prefix, and Twilio may restrict message content. **On an upgraded account**, US sends from an unregistered number fail with **30034** (10DLC) or **30032** (toll-free). If you see one of those, you've just met Chapters 6–7 in practice. Use a registered or verified sender if you have one.
 
-:::nugget The discovery question people forget
-"Does anyone else send SMS under your EIN?" It decides the T-Mobile daily cap, explains mysterious 30023 errors, and turns up consent records that may live in another vendor's system.
+### Step 1: Install and log in (3 min)
+```bash title="Install the CLI and connect it to your account"
+brew tap twilio/brew && brew install twilio jq     # jq makes JSON output easy to read
+twilio login                                       # paste your Account SID and Auth Token, then name the profile
+twilio profiles:list                               # the active profile is marked with a star
+```
+On Windows or Linux, see the CLI's quickstart page for install options.
+
+:::checklist Checkpoint: CLI ready
+- [ ] `twilio profiles:list` shows your account as the active profile
+- [ ] `jq --version` works
 :::
 
-### 20.3 Architecture doc template
-1. Business context and use cases
-2. Geographies and volumes, with throughput math (Chapter 15)
-3. Sender strategy and registration plan: owner, submitted, expected approval
-4. Account and subaccount hierarchy diagram (Chapter 10)
-5. Messaging Services per subaccount, with feature settings (Chapter 11)
-6. Auth: API keys per subaccount, roles, 2FA, Geo Permissions
-7. Inbound handling and opt-out design, including sender-specific behavior (Chapter 13)
-8. Data flow: callbacks, Event Streams or Segment sink, reconciliation, retention (Chapter 14)
-9. Monitoring: alarms per subaccount, Intelligent Alerts, Health Score digest (Chapter 16)
-10. Fraud controls (Chapter 19)
-11. Risks, open items and timeline
+### Step 2: Find your sender (3 min)
+```bash title="List your numbers and save one"
+twilio phone-numbers:list
+export FROM_NUMBER_SID=PNxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx   # the SID of the number you'll use
+export MY_PHONE=+15551234567                                # your verified mobile, in E.164 format
+```
+No number yet? Find and buy one:
 
-### 20.4 Capstone exercise
-:::lab Capstone: an architecture doc for Summit Trading (fictional)
-Summit Trading is a fictional direct sender with:
-- US and Canada recipients
-- marketing at 500K a week, in bursts
-- trade alerts, which are time-sensitive
-- OTP
-- a two-way support line
-- a Segment warehouse already in place
+```bash title="Buy a number (upgraded accounts)"
+twilio api:core:available-phone-numbers:local:list --country-code US --sms-enabled --limit 3
+twilio api:core:incoming-phone-numbers:create --phone-number "+1XXXXXXXXXX"
+```
 
-Use the template in 20.3, then check it against each chapter's gotchas. Then review it with a teammate.
+:::checklist Checkpoint: sender
+- [ ] `FROM_NUMBER_SID` and `MY_PHONE` are exported
+- [ ] You know whether this number is registered or verified, and which error to expect if it isn't
+:::
+
+### Step 3: Create a Messaging Service (4 min)
+Open **https://webhook.site** in a browser tab. It gives you a unique URL that shows every request sent to it. That's your status-callback endpoint for this lab.
+
+```bash title="Create the service and add your number to its sender pool"
+export CALLBACK_URL=https://webhook.site/your-unique-id       # paste yours
+
+export SERVICE_SID=$(twilio api:messaging:v1:services:create \
+  --friendly-name "Capstone Alerts" \
+  --status-callback "$CALLBACK_URL" \
+  -o json | jq -r '.[0].sid')
+echo "$SERVICE_SID"                                          # MG…
+
+twilio api:messaging:v1:services:phone-numbers:create \
+  --service-sid "$SERVICE_SID" --phone-number-sid "$FROM_NUMBER_SID"
+```
+In Console → Messaging → Services → Capstone Alerts, look at the **Sender Pool** and **Integration** tabs. Also turn on **Smart Encoding** (Content Settings); you'll test it in Step 5.
+
+:::checklist Checkpoint: Messaging Service
+- [ ] `SERVICE_SID` starts with `MG`
+- [ ] The number appears in the service's sender pool
+- [ ] Smart Encoding is on
+:::
+
+### Step 4: Send and watch the status lifecycle (5 min)
+```bash title="Send through the service"
+twilio api:core:messages:create \
+  --messaging-service-sid "$SERVICE_SID" --to "$MY_PHONE" \
+  --body "Capstone: your first message. Reply STOP to opt out." \
+  -o json | jq '.[0] | {sid, status}'
+```
+1. The CLI shows **`accepted`**: the service still has to pick a sender. No callback is ever sent for this first status (Chapter 3).
+2. Switch to webhook.site. You'll see POSTs for **`queued`**, then **`sent`**, then **`delivered`**. Click one to see `MessageStatus`, `MessageSid` and `ErrorCode`.
+3. Fetch the message as stored by Twilio:
+
+```bash title="Fetch the final record"
+export SID=SMxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx      # from the send output
+twilio api:core:messages:fetch --sid "$SID" -o json | jq '.[0] | {status, numSegments, errorCode, price}'
+```
+
+:::checklist Checkpoint: status lifecycle
+- [ ] The CLI returned `accepted`, and webhook.site received `queued`, `sent` and `delivered` (or an error code)
+- [ ] You fetched the message and saw its final status and segment count
+- [ ] If it failed, you looked up the error code in Chapter 17
+:::
+
+### Step 5: Segments and encoding (4 min)
+Send three versions and compare what they cost:
+
+```bash title="Same message, three encodings"
+LONG="Capstone: market update. Indexes opened higher this morning and volume is above average. Check the app for details. Reply STOP to opt out."
+twilio api:core:messages:create --messaging-service-sid "$SERVICE_SID" --to "$MY_PHONE" --body "$LONG"
+twilio api:core:messages:create --messaging-service-sid "$SERVICE_SID" --to "$MY_PHONE" --body "$LONG 📈"
+twilio api:core:messages:create --messaging-service-sid "$SERVICE_SID" --to "$MY_PHONE" --body "Capstone: “smart quotes” — test. Reply STOP to opt out."
+
+twilio api:core:messages:list --to "$MY_PHONE" --limit 3 -o json | jq '.[] | {body: .body[0:40], numSegments}'
+```
+Before you run it, predict each segment count with the calculator in Chapter 2.
+- The emoji pushes the message into UCS-2, at 67 characters per segment.
+- The smart quotes and dash stay GSM-7 because Smart Encoding is on.
+
+:::checklist Checkpoint: segments
+- [ ] The plain message and the emoji version have different segment counts
+- [ ] The smart-quote message stayed at 1 segment with Smart Encoding on
+:::
+
+### Step 6: A reply (3 min)
+Reply **"What time do markets open?"** from your phone. Then list messages *to* your Twilio number to see the inbound message:
+
+```bash title="See the inbound message"
+twilio api:core:messages:list --from "$MY_PHONE" --limit 1 -o json | jq '.[0] | {direction, from, to, body, status}'
+```
+- `direction` is `inbound`, and `status` is `received`.
+- No reply was sent, because no inbound webhook is configured. In a real program that's where TwiML or your app comes in (Chapter 12).
+
+:::checklist Checkpoint: inbound
+- [ ] Your reply shows up as an `inbound` message with status `received`
+:::
+
+### Step 7: Opt-out (4 min)
+1. Text **STOP** to your Twilio number. Twilio replies with its standard confirmation; you didn't configure anything.
+2. Try to send again:
+
+```bash title="Send to an opted-out number"
+twilio api:core:messages:create --messaging-service-sid "$SERVICE_SID" --to "$MY_PHONE" --body "Capstone: are you still there?"
+```
+3. You get error **21610** (recipient unsubscribed, not billed). It shows either straight away in the CLI, or as a `failed` callback with `ErrorCode=21610` in webhook.site, because Messaging Service sends can fail after being accepted.
+4. Text **START** (or UNSTOP), then send again; it works. On a toll-free number, **YES doesn't** opt you back in.
+5. The opt-out applies to the **whole Messaging Service**, not just this number (Chapter 13).
+
+:::checklist Checkpoint: opt-out
+- [ ] STOP caused error 21610 on the next send (in the CLI or in webhook.site)
+- [ ] START re-subscribed you, and the next send worked
+:::
+
+### Step 8: Debug and clean up (4 min)
+```bash title="Check the debugger, then remove what you created"
+twilio debugger:logs:list --limit 5                    # recent errors and warnings for this account
+twilio api:messaging:v1:services:remove --sid "$SERVICE_SID"
+```
+- Deleting the service releases nothing else. Your number stays in the account.
+- If you bought one for this lab, release it with `twilio api:core:incoming-phone-numbers:remove --sid "$FROM_NUMBER_SID"`.
+
+:::checklist Checkpoint: wrap-up
+- [ ] You looked at the debugger output for any errors from the lab
+- [ ] The Capstone Alerts service is deleted, and any lab-only number released
+:::
+
+### Bonus: OTP with Verify (5 min)
+```bash title="Send and check a one-time code"
+export VERIFY_SID=$(twilio api:verify:v2:services:create --friendly-name "Capstone OTP" -o json | jq -r '.[0].sid')
+twilio api:verify:v2:services:verifications:create --service-sid "$VERIFY_SID" --to "$MY_PHONE" --channel sms
+twilio api:verify:v2:services:verification-check:create --service-sid "$VERIFY_SID" --to "$MY_PHONE" --code 123456   # your code
+```
+Verify needs no sender or registration of your own, which is why it's the recommended route for OTP (Chapter 1).
+
+### What you just practiced
+
+| Step | What it showed | Chapter |
+|---|---|---|
+| 3 | A Messaging Service as the unit you configure | 11 |
+| 4 | `accepted` → `queued` → `sent` → `delivered`; no callback for the first status | 3, 12 |
+| 5 | Segments, UCS-2 and Smart Encoding | 2 |
+| 6 | Inbound messages and where webhooks fit | 12 |
+| 7 | STOP, 21610, START, and opt-out scope | 13 |
+| 8 | The debugger and error codes | 17 |
+
+:::nugget The CLI maps directly onto the API
+Every `twilio api:…` command is a direct mapping of a REST endpoint: `api:core:messages:create` is `POST /Messages`, with each flag a parameter in kebab-case. When a customer's code misbehaves, reproducing the same call in the CLI quickly shows whether the problem is in their code or in their Twilio configuration.
 :::
 
 ---
