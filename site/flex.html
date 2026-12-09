@@ -169,8 +169,8 @@ main{min-width:0;padding:34px 40px 80px}
 .widget .tr-full textarea{min-height:0;font-size:14px;text-transform:none;letter-spacing:0}
 .cc-list{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:5px;font-size:14px}
 .cc-list li{display:flex;gap:10px;align-items:baseline;line-height:1.45}
-.cc-list li b{flex:0 0 20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:12px;color:#fff;background:var(--accent)}
-.cc-list li.ok b{background:var(--ok)}.cc-list li.warn b{background:var(--warn)}
+.cc-list li > b{flex:0 0 20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:12px;color:#fff;background:var(--accent)}
+.cc-list li.ok > b{background:var(--ok)}.cc-list li.warn > b{background:var(--warn)}
 .cc-list li.cc-g{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;font-weight:800;color:var(--faint);margin-top:8px}
 .cc-api{margin-top:14px}
 .cc-api summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--accent-2)}
@@ -299,6 +299,20 @@ main{min-width:0;padding:34px 40px 80px}
 .tp-grid input,.tp-grid select{border:1px solid var(--line);border-radius:9px;padding:9px 10px;font:15px var(--sans);background:var(--paper);color:var(--ink);outline:none;text-transform:none;letter-spacing:0}
 .tp-note{font-size:13.5px;color:var(--muted);line-height:1.5}
 .tp-note .warnline{color:var(--accent);font-weight:600}
+.ww-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.ww-h{flex:0 0 74px;font-size:11px;text-transform:uppercase;letter-spacing:1px;font-weight:800;color:var(--faint)}
+.ww-btn{font:600 13px var(--sans);border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:7px 13px;cursor:pointer}
+.ww-btn:hover{border-color:var(--accent-2)}
+.ww-btn.pick-ok{border-color:var(--ok);background:var(--ok-bg);color:var(--ok)}.ww-btn.pick-bad{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.ww-log{max-height:320px;overflow-y:auto;margin-bottom:10px}
+.cc-list li.in > b{background:var(--tip)}.cc-list li > b{flex-shrink:0}
+.ww-t{font:700 11px var(--mono);color:var(--faint);margin-right:4px}
+.stat .v.ww-win,.stat .v.ww-free,.stat .v.ww-clock{font-size:17px}
+.wc-card{border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:12px 14px;margin:10px 0}
+.wc-card.right{border-color:color-mix(in srgb,var(--ok) 55%,transparent)}.wc-card.wrong{border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.wc-q{font-size:14.5px;line-height:1.5;margin-bottom:8px}
+.wc-opts{display:flex;flex-wrap:wrap;gap:6px}
+.wc-a{font-size:13.5px;color:var(--muted);margin-top:8px;line-height:1.5}.wc-a:empty{display:none}
 
 /* ---------- footer nav ---------- */
 .complete{display:flex;justify-content:center;margin:46px 0 8px}
@@ -2803,6 +2817,10 @@ function directive(type, arg, body){
     if (arg === "taskrouter-expression") return WIDGETS.trHTML();
     if (arg === "campaign-checker") return WIDGETS.ccHTML();
     if (arg === "erlang-c") return WIDGETS.ecHTML();
+    if (arg === "whatsapp-window") return WIDGETS.wwHTML();
+    if (arg === "whatsapp-category") return WIDGETS.wcHTML();
+    if (arg === "whatsapp-template") return WIDGETS.wtHTML();
+    if (arg === "whatsapp-cost") return WIDGETS.wpHTML();
   }
   return "";
 }
@@ -3274,6 +3292,204 @@ Object.assign(WIDGETS, {
   },
 });
 
+/* ============================ WhatsApp widgets ============================ */
+// Rules follow twilio.com/docs/whatsapp (key-concepts, content-types-overview, pricing help articles) as of December 2026.
+Object.assign(WIDGETS, {
+  /* ---- 24-hour customer service window simulator ---- */
+  wwHTML(){
+    const b = (cls, txt, k) => '<button type="button" class="ww-btn ' + cls + '"' + (k ? ' data-k="' + k + '"' : "") + ">" + txt + "</button>";
+    return '<div class="widget" data-widget="ww"><div class="lbl">⚙ Interactive</div><h5>24-hour window simulator</h5>' +
+      '<div class="stats"><div class="stat"><div class="k">Clock</div><div class="v ww-clock">–</div></div><div class="stat"><div class="k">Service window</div><div class="v ww-win">–</div></div>' +
+      '<div class="stat"><div class="k">Free entry point</div><div class="v ww-free">–</div></div><div class="stat"><div class="k">Messages sent</div><div class="v ww-n">0</div></div></div>' +
+      '<div class="ww-row"><span class="ww-h">Customer</span>' + b("ww-in", "👤 Customer sends a message") + b("ww-ad", "📣 Customer taps a Click-to-WhatsApp ad") + "</div>" +
+      '<div class="ww-row"><span class="ww-h">Time</span>' + b("ww-t1", "⏩ +1 h") + b("ww-t6", "⏩ +6 h") + b("ww-t23", "⏩ +23 h") + b("ww-reset", "↺ Reset") + "</div>" +
+      '<div class="ww-row"><span class="ww-h">You send</span>' + b("ww-s", "Free-form text", "text") + b("ww-s", "Image", "media") + b("ww-s", "List picker", "list") +
+      b("ww-s", "Utility template", "utility") + b("ww-s", "Marketing template", "marketing") + b("ww-s", "Authentication template", "auth") + "</div>" +
+      '<div class="opts"><label><input type="checkbox" class="ww-us"> Customer has a US (+1) number</label></div>' +
+      '<ul class="cc-list ww-log"></ul><div class="tp-note">Every message, in or out, also carries Twilio\'s $0.005 fee. Templates are assumed to be approved. Sending a template doesn\'t open the window: only a message from the customer does.</div></div>';
+  },
+  wwInit(root){
+    let t, last, adAt, freeUntil, n, log;
+    const reset = () => { t = 0; last = null; adAt = null; freeUntil = null; n = 0; log = []; draw(); };
+    const open = () => last !== null && t - last < 24;
+    const free = () => freeUntil !== null && t < freeUntil;
+    const add = (cls, msg) => { log.unshift('<li class="' + cls + '"><b>' + (cls === "ok" ? "✓" : cls === "warn" ? "!" : cls === "bad" ? "✗" : "·") + "</b><span><span class=\"ww-t\">h" + t + "</span> " + msg + "</span></li>"); };
+    const draw = () => {
+      $(".ww-clock", root).textContent = "Hour " + t;
+      const w = $(".ww-win", root);
+      w.textContent = open() ? "Open · " + (24 - (t - last)) + " h left" : "Closed"; w.className = "v ww-win " + (open() ? "good" : "bad");
+      $(".ww-free", root).textContent = free() ? "Active · " + (freeUntil - t) + " h left" : adAt !== null && t - adAt < 24 ? "Reply within " + (24 - (t - adAt)) + " h" : "–";
+      $(".ww-n", root).textContent = n;
+      $(".ww-log", root).innerHTML = log.join("") || '<li><b>·</b><span>Start by having the customer send a message, or try sending something first.</span></li>';
+    };
+    const send = k => {
+      const us = $(".ww-us", root).checked, inWin = open();
+      // A reply within 24 h of a Click-to-WhatsApp ad starts the 72-hour free entry point window.
+      if (adAt !== null && freeUntil === null && t - adAt < 24 && inWin) { freeUntil = t + 72; add("ok", "Your first reply to the ad starts a <strong>72-hour free entry point window</strong>: no Meta fees on any message type until hour " + freeUntil + "."); }
+      const fee = cat => free() ? "No Meta fee (free entry point window)." : cat;
+      const label = { text: "Free-form text", media: "Image", list: "List picker", utility: "Utility template", marketing: "Marketing template", auth: "Authentication template" }[k];
+      if (k === "text" || k === "media" || k === "list") {
+        if (!inWin) { add("bad", label + " → <strong>failed, 63016</strong>. The window is closed, so only an approved template (sent with <code>ContentSid</code>) can reach this customer." + (k === "list" ? " List pickers can never open a business-initiated conversation." : "")); draw(); return; }
+        n++; add("ok", label + " → delivered. " + fee("Service message: free for the first 1,000 a month per business number, then charged by Meta (since Oct 1, 2026).") + (k === "list" ? " In-window list pickers need a Content template but no approval." : ""));
+      } else if (k === "marketing" && us) {
+        add("bad", "Marketing template → <strong>failed, 63049</strong>. Meta hasn't delivered marketing templates to US (+1) numbers since April 1, 2025. Use SMS or MMS for US marketing. Only Twilio's $0.001 failed-message fee applies.");
+      } else {
+        n++;
+        const cat = { utility: "Utility: charged per message, inside or outside the window (since Oct 1, 2026).", marketing: "Marketing: charged per message.", auth: "Authentication: charged per message." }[k];
+        add("ok", label + " → delivered. " + fee(cat) + (inWin ? "" : " Sent outside a window, it counts toward your portfolio's <strong>messaging limit</strong> (unique users per 24 h)" + (k === "marketing" ? " and Meta's per-user <strong>marketing frequency cap</strong>" : "") + "."));
+      }
+      draw();
+    };
+    const tick = h => { t += h; if (last !== null && t - last >= 24 && t - h - last < 24) add("warn", "The window closed at hour " + (last + 24) + ", 24 hours after the customer's last message."); if (freeUntil !== null && t >= freeUntil && t - h < freeUntil) add("warn", "The free entry point window ended at hour " + freeUntil + "."); draw(); };
+    $(".ww-in", root).onclick = () => { last = t; add("in", "👤 Customer messaged you. The window is open until hour " + (t + 24) + " (24 h from their <strong>latest</strong> message)."); draw(); };
+    $(".ww-ad", root).onclick = () => { last = t; adAt = t; freeUntil = null; add("in", "📣 Customer tapped a Click-to-WhatsApp ad and messaged you. Reply within 24 h to start a 72-hour free entry point window."); draw(); };
+    $(".ww-t1", root).onclick = () => tick(1); $(".ww-t6", root).onclick = () => tick(6); $(".ww-t23", root).onclick = () => tick(23);
+    $(".ww-reset", root).onclick = reset;
+    $$(".ww-s", root).forEach(el => el.onclick = () => send(el.dataset.k));
+    reset();
+  },
+
+  /* ---- Template category sorter ---- */
+  wcItems: [
+    ["Your order #4821 has shipped. Track it here: {{1}}", "utility", "It updates an existing transaction the customer started."],
+    ["{{1}} is your verification code. For your security, do not share this code.", "auth", "One-time passcodes are Authentication. Meta fixes the wording and requires a copy-code button."],
+    ["20% off everything this weekend only! Shop now: {{1}}", "marketing", "Promotions and offers are Marketing."],
+    ["Your order has shipped! Use code SAVE10 for 10% off your next order.", "marketing", "Mixed content counts as Marketing. The shipping update doesn't save it."],
+    ["A customer asked “where's my refund?” an hour ago. Your agent replies in their own words: “It was processed today.”", "service", "A free-form reply inside the 24-hour window needs no template. It's a service message."],
+    ["Reminder: your appointment is tomorrow at {{1}}. Reply C to confirm.", "utility", "A reminder about something the customer booked is Utility."],
+    ["We miss you! Come back and see what's new this season.", "marketing", "Re-engagement with no transaction behind it is Marketing."],
+    ["Your payment of {{1}} failed. Update your card to keep your account active.", "utility", "Billing and payment notifications about an existing account are Utility."],
+    ["Our store hours are changing for the holidays.", "marketing", "An informational update that the customer didn't ask for and that isn't tied to their transaction is most likely Marketing."],
+    ["The customer replied to your shipping update 10 minutes ago. You send them a PDF of their receipt.", "service", "Free-form media inside an open window is a service message. No template is needed."],
+  ],
+  wcHTML(){
+    const cats = [["marketing", "Marketing"], ["utility", "Utility"], ["auth", "Authentication"], ["service", "Service (no template)"]];
+    return '<div class="widget" data-widget="wc"><div class="lbl">⚙ Interactive</div><h5>Template category sorter</h5>' +
+      '<div class="tp-note">Pick the category Meta would most likely assign. Meta makes the final call "at its sole discretion" and can re-categorize later.</div>' +
+      '<div class="wc-score tr-verdict yes" style="margin:12px 0">0 of ' + WIDGETS.wcItems.length + " sorted<span></span></div>" +
+      WIDGETS.wcItems.map((it, i) => '<div class="wc-card" data-i="' + i + '"><div class="wc-q">' + esc(it[0]) + '</div><div class="wc-opts">' +
+        cats.map(c => '<button type="button" class="ww-btn" data-c="' + c[0] + '">' + c[1] + "</button>").join("") + '</div><div class="wc-a"></div></div>').join("") +
+      '<div class="opts"><label><a href="#" class="wc-reset">Start again</a></label></div></div>';
+  },
+  wcInit(root){
+    const names = { marketing: "Marketing", utility: "Utility", auth: "Authentication", service: "Service" };
+    const score = () => {
+      const done = $$(".wc-card.done", root), right = $$(".wc-card.right", root);
+      $(".wc-score", root).innerHTML = done.length + " of " + WIDGETS.wcItems.length + " sorted<span>" + right.length + " correct" + (done.length === WIDGETS.wcItems.length ? (right.length >= 8 ? ". Nice work." : ". Re-read 3.2, then try again.") : "") + "</span>";
+    };
+    $$(".wc-card", root).forEach(card => {
+      const [, ans, why] = WIDGETS.wcItems[+card.dataset.i];
+      $$("button", card).forEach(btn => btn.onclick = () => {
+        if (card.classList.contains("done")) return;
+        const ok = btn.dataset.c === ans;
+        card.classList.add("done", ok ? "right" : "wrong"); btn.classList.add(ok ? "pick-ok" : "pick-bad");
+        $$("button", card).find(x => x.dataset.c === ans).classList.add("pick-ok");
+        $(".wc-a", card).innerHTML = (ok ? "✓ " : "✗ It's <b>" + names[ans] + "</b>. ") + esc(why);
+        score();
+      });
+    });
+    $(".wc-reset", root).onclick = e => { e.preventDefault(); $$(".wc-card", root).forEach(c => { c.classList.remove("done", "right", "wrong"); $(".wc-a", c).textContent = ""; $$("button", c).forEach(b => b.classList.remove("pick-ok", "pick-bad")); }); score(); };
+  },
+
+  /* ---- Template checker ---- */
+  wtExample: { name: "order_shipped", cat: "UTILITY", body: "Hi {{1}}, good news: your Owl Outfitters order {{2}} has shipped and should arrive by {{3}}. Track it any time in the Owl Outfitters app." },
+  wtHTML(){
+    return '<div class="widget" data-widget="wt"><div class="lbl">⚙ Interactive</div><h5>WhatsApp template checker</h5>' +
+      '<div class="tr-row"><label>Template name<input class="wt-name tr-expr" spellcheck="false"></label>' +
+      '<label>Category<select class="wt-cat"><option>UTILITY</option><option>MARKETING</option><option>AUTHENTICATION</option></select></label></div>' +
+      '<label class="tr-full">Body (use {{1}}, {{2}}… for variables)<textarea class="wt-body" rows="4"></textarea></label>' +
+      '<div class="opts"><label><a href="#" class="wt-load">Load a passing example</a></label><label><a href="#" class="wt-clear">Clear</a></label></div>' +
+      '<div class="cc-score wt-score"></div><ul class="cc-list wt-list"></ul>' +
+      '<details class="cc-api"><summary>Generated Content API calls (create, then submit for WhatsApp approval)</summary><pre class="cc-code wt-code"></pre></details></div>';
+  },
+  wtInit(root){
+    const f = c => $("." + c, root);
+    const fill = ex => { f("wt-name").value = ex.name; f("wt-cat").value = ex.cat; f("wt-body").value = ex.body; run(); };
+    const run = () => {
+      const name = f("wt-name").value.trim(), cat = f("wt-cat").value, body = f("wt-body").value, trimmed = body.trim();
+      const vars = [...body.matchAll(/\{\{\s*([^}]*?)\s*\}\}/g)].map(m => m[1]);
+      const nums = vars.map(Number), uniq = [...new Set(nums)].sort((a, b) => a - b);
+      const emojis = (body.match(/\p{Extended_Pictographic}/gu) || []).length;
+      const words = trimmed.replace(/\{\{[^}]*\}\}/g, " ").split(/\s+/).filter(w => /[a-z]/i.test(w)).length;
+      const PROMO = /(\d+\s?% off|\bdiscount|\bsale\b|\boffer\b|\bcoupon|\bpromo|\bshop now|\bnew arrivals|\bdeal(s)?\b|\bfree shipping|\bbuy now)/i;
+      const GAMBLE = /(\braffle|\bwin a prize|\blottery|\bjackpot|\bsweepstake|\bbet\b|\bcasino)/i;
+      const checks = [
+        ["Name", /^[a-z0-9_]+$/.test(name) ? 1 : 0, name ? "Name “" + name + "” " + (/^[a-z0-9_]+$/.test(name) ? "uses only lowercase letters, numbers and underscores." : "must use only lowercase letters, numbers and underscores.") : "Enter a template name."],
+        ["Name", 2, "A deleted template's name can't be reused for 30 days, and a submitted template can't be edited. Pick a name you can version (e.g. order_shipped_v2)."],
+        ["Variables", vars.every(v => /^\d+$/.test(v)) ? 1 : 0, vars.length ? "Variables are numbered placeholders like {{1}}." + (vars.every(v => /^\d+$/.test(v)) ? "" : " Found: " + vars.filter(v => !/^\d+$/.test(v)).map(v => "{{" + v + "}}").join(", ") + ".") : "No variables. That's fine for a fixed message."],
+        ["Variables", !vars.length || uniq.every((v, i) => v === i + 1) ? 1 : 0, "Variables are sequential, starting at {{1}}" + (vars.length && !uniq.every((v, i) => v === i + 1) ? ": found " + uniq.map(v => "{{" + v + "}}").join(", ") + "." : ".")],
+        ["Variables", !/\}\}[\s\p{P}]*\{\{/u.test(body) ? 1 : 0, "No two variables are adjacent (put words between them)."],
+        ["Variables", !/^\{\{/.test(trimmed) && !/\}\}[\s.!?]*$/.test(trimmed) ? 1 : 0, "The body doesn't start or end with a variable."],
+        ["Variables", !vars.length || words >= vars.length * 3 ? 1 : 2, "Enough fixed text around the variables (" + words + " words for " + vars.length + " variable" + (vars.length === 1 ? "" : "s") + "). Mostly-variable templates read as vague and get rejected. This is a rule of thumb, not a Meta limit."],
+        ["Formatting", !/\n[ \t]*\n[ \t]*\n/.test(body) ? 1 : 0, "No more than 2 consecutive newlines."],
+        ["Formatting", !/ {5,}/.test(body) ? 1 : 0, "No more than 4 consecutive spaces."],
+        ["Formatting", emojis <= 10 ? 1 : 0, emojis + " emoji" + (emojis === 1 ? "" : "s") + " (10 or fewer)."],
+        ["Formatting", trimmed.length <= 550 ? 1 : 2, trimmed.length + " characters. A Twilio Help Center article gives 550 for templates. It may be dated, so check the current Meta limit before relying on longer bodies."],
+        ["Content", trimmed.length > 0 ? 1 : 0, "The body isn't empty."],
+        ["Content", !/wa\.me\//i.test(body) ? 1 : 0, "No wa.me links (they're rejected)."],
+        ["Content", !GAMBLE.test(body) ? 1 : 2, "No gambling-sounding words (“raffle”, “win a prize”…), a common rejection cause."],
+        ["Category", cat !== "UTILITY" || !PROMO.test(body) ? 1 : 0, cat === "UTILITY" && PROMO.test(body) ? "This utility template has promotional wording (“" + body.match(PROMO)[0] + "”). Mixed content is categorized as Marketing." : "The wording fits the chosen category."],
+      ];
+      if (cat === "AUTHENTICATION") checks.push(["Category", 2, "Meta fixes authentication bodies and requires a copy-code button. Use the whatsapp/authentication content type, or let Verify create the templates for you."]);
+      if (cat === "MARKETING") checks.push(["Category", 2, "Marketing templates aren't delivered to US (+1) numbers (63049), and they count toward Meta's per-user frequency caps elsewhere."]);
+      const fails = checks.filter(c => c[1] === 0).length, warns = checks.filter(c => c[1] === 2).length;
+      f("wt-score").innerHTML = '<div class="tr-verdict ' + (fails ? "no" : "yes") + '">' + (fails ? "✗ " + fails + " issue" + (fails > 1 ? "s" : "") + " to fix" : "✓ Ready to submit") +
+        "<span>" + (checks.length - fails - warns) + " of " + checks.length + " checks pass" + (warns ? " · " + warns + " note" + (warns > 1 ? "s" : "") : "") + ". Meta's reviewers still decide.</span></div>";
+      let group = "";
+      f("wt-list").innerHTML = checks.map(([g, ok, msg]) => (g !== group ? '<li class="cc-g">' + (group = g) + "</li>" : "") +
+        '<li class="' + (ok === 1 ? "ok" : ok === 2 ? "warn" : "bad") + '"><b>' + (ok === 1 ? "✓" : ok === 2 ? "!" : "✗") + "</b>" + esc(msg) + "</li>").join("");
+      const sample = {}; uniq.filter(v => v > 0).forEach(v => sample[v] = "sample " + v);
+      const content = { friendly_name: name || "my_template", language: "en", variables: sample, types: { "twilio/text": { body: body } } };
+      f("wt-code").textContent =
+        "# 1. Create the content template (returns an HX… SID)\n" +
+        "curl -X POST https://content.twilio.com/v1/Content \\\n  -u $TWILIO_ACCOUNT_SID:$TWILIO_AUTH_TOKEN \\\n  -H 'Content-Type: application/json' \\\n  -d '" + JSON.stringify(content, null, 2).replace(/'/g, "'\\''") + "'\n\n" +
+        "# 2. Submit it for WhatsApp approval (replace realistic sample values first: reviewers read them)\n" +
+        "curl -X POST https://content.twilio.com/v1/Content/HXxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/ApprovalRequests/whatsapp \\\n  -u $TWILIO_ACCOUNT_SID:$TWILIO_AUTH_TOKEN \\\n  -H 'Content-Type: application/json' \\\n  -d '" + JSON.stringify({ name: name || "my_template", category: cat }) + "'";
+    };
+    $$("input,select,textarea", root).forEach(el => el.addEventListener("input", run));
+    f("wt-load").onclick = e => { e.preventDefault(); fill(WIDGETS.wtExample); };
+    f("wt-clear").onclick = e => { e.preventDefault(); fill({ name: "", cat: "UTILITY", body: "" }); };
+    fill({ name: "Order-Update", cat: "UTILITY", body: "{{1}} {{2}} your order shipped! Use code SAVE10 for 10% off 🎉 wa.me/15551234567 {{4}}" });
+  },
+
+  /* ---- Monthly cost estimator ---- */
+  wpMarkets: [["North America", 0.025], ["Brazil", 0.0625], ["India", 0.0118], ["UK", 0.0635], ["Germany", 0.1365], ["Netherlands", 0.1597], ["Other", 0.0604]],
+  wpHTML(){
+    const num = (cls, label, v, step) => '<label>' + label + '<input type="number" class="' + cls + '" value="' + v + '" min="0" step="' + (step || 1) + '"></label>';
+    return '<div class="widget" data-widget="wp"><div class="lbl">⚙ Interactive</div><h5>Monthly WhatsApp cost estimator</h5><div class="tp-grid">' +
+      '<label>Recipient market<select class="wp-mkt">' + WIDGETS.wpMarkets.map((m, i) => '<option value="' + i + '">' + m[0] + " (marketing $" + m[1].toFixed(4) + ")</option>").join("") + "</select></label>" +
+      num("wp-nums", "Business numbers (senders)", 1) + num("wp-in", "Inbound messages", 20000, 1000) +
+      num("wp-mkt-n", "Marketing templates", 10000, 1000) + num("wp-util-n", "Utility templates", 30000, 1000) + num("wp-auth-n", "Authentication templates", 5000, 1000) +
+      num("wp-svc-n", "Service (free-form) replies", 15000, 1000) + num("wp-util-r", "Meta utility rate ($)", 0.0034, 0.0001) + num("wp-auth-r", "Meta authentication rate ($)", 0.0034, 0.0001) +
+      num("wp-svc-r", "Meta service rate ($)", 0.0034, 0.0001) +
+      '</div><div class="opts"><label><input type="checkbox" class="wp-us"> Recipients are US (+1) numbers</label></div>' +
+      '<div class="stats"><div class="stat"><div class="k">Meta fees</div><div class="v wp-meta">–</div></div><div class="stat"><div class="k">Twilio fees</div><div class="v wp-tw">–</div></div>' +
+      '<div class="stat"><div class="k">Total / month</div><div class="v wp-tot">–</div></div><div class="stat"><div class="k">Billable service msgs</div><div class="v wp-svc">–</div></div></div><div class="tp-note wp-note"></div></div>';
+  },
+  wpInit(root){
+    const v = c => Math.max(0, +$("." + c, root).value || 0);
+    const usd = x => "$" + (x >= 1000 ? Math.round(x).toLocaleString() : x.toFixed(2));
+    const run = () => {
+      const mkt = WIDGETS.wpMarkets[+$(".wp-mkt", root).value], us = $(".wp-us", root).checked;
+      const free = 1000 * Math.max(1, v("wp-nums")), billSvc = Math.max(0, v("wp-svc-n") - free);
+      const mktSent = us ? 0 : v("wp-mkt-n"), mktFailed = us ? v("wp-mkt-n") : 0;
+      const meta = mktSent * mkt[1] + v("wp-util-n") * v("wp-util-r") + v("wp-auth-n") * v("wp-auth-r") + billSvc * v("wp-svc-r");
+      const out = mktSent + v("wp-util-n") + v("wp-auth-n") + v("wp-svc-n");
+      const tw = (out + v("wp-in")) * 0.005 + mktFailed * 0.001;
+      $(".wp-meta", root).textContent = usd(meta); $(".wp-tw", root).textContent = usd(tw); $(".wp-tot", root).textContent = usd(meta + tw);
+      $(".wp-svc", root).textContent = billSvc.toLocaleString();
+      let note = "Twilio charges $0.005 for every message in or out, plus Meta's fee passed through at cost. The first <b>" + free.toLocaleString() + "</b> service messages are free (1,000 a month per business number, since Oct 1, 2026). Marketing rates are Meta's October 2026 reference rates. ";
+      note += "The utility and authentication defaults are the $0.0034 floor from Twilio's pricing page, and the service rate is a placeholder because the docs don't publish it. Replace them with Meta's rate card for your market. ";
+      if (mktFailed) note += '<span class="warnline">' + mktFailed.toLocaleString() + " marketing templates to US numbers would fail with 63049 (only the $0.001 failed fee applies). Use SMS or MMS for US marketing.</span> ";
+      note += "Not modeled: volume-tier discounts, free entry points (Click-to-WhatsApp ads), Max Price bidding, and per-MAU or per-seat fees for Conversations and Flex.";
+      $(".wp-note", root).innerHTML = note;
+    };
+    $(".wp-mkt", root).addEventListener("change", () => { $(".wp-us", root).checked = $(".wp-mkt", root).value === "0" && $(".wp-us", root).checked; run(); });
+    $$("input,select", root).forEach(el => el.addEventListener("input", run));
+    run();
+  },
+});
+
 /* ============================ part quizzes & final exam ============================ */
 const TYPE_LABEL = { MC: "Multiple choice", MULTI: "Select all that apply", FILL: "Fill in the blank" };
 const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -3466,6 +3682,10 @@ function renderPage(p, anchor){
   $$('[data-widget="tr"]', view).forEach(WIDGETS.trInit);
   $$('[data-widget="ec"]', view).forEach(WIDGETS.ecInit);
   $$('[data-widget="cc"]', view).forEach(WIDGETS.ccInit);
+  $$('[data-widget="ww"]', view).forEach(WIDGETS.wwInit);
+  $$('[data-widget="wc"]', view).forEach(WIDGETS.wcInit);
+  $$('[data-widget="wt"]', view).forEach(WIDGETS.wtInit);
+  $$('[data-widget="wp"]', view).forEach(WIDGETS.wpInit);
   $$(".exam", view).forEach(el => examInit(el, p));
   const mark = $("#mark");
   if (mark) mark.onclick = () => {

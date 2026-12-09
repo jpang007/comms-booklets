@@ -8,6 +8,7 @@ Self-paced onboarding booklets for Twilio communications products, built from pu
 |---|---|
 | Programmable Messaging | `books/messaging.md` |
 | Flex & TaskRouter | `books/flex.md` |
+| WhatsApp | `books/whatsapp.md` |
 
 ## Build
 
