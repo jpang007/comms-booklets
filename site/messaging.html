@@ -3009,6 +3009,10 @@ function directive(type, arg, body){
     if (arg === "whatsapp-category") return WIDGETS.wcHTML();
     if (arg === "whatsapp-template") return WIDGETS.wtHTML();
     if (arg === "whatsapp-cost") return WIDGETS.wpHTML();
+    if (arg === "email-auth") return WIDGETS.edHTML();
+    if (arg === "email-warmup") return WIDGETS.ewHTML();
+    if (arg === "email-health") return WIDGETS.ehHTML();
+    if (arg === "email-response") return WIDGETS.ebHTML();
   }
   return "";
 }
@@ -3678,6 +3682,258 @@ Object.assign(WIDGETS, {
   },
 });
 
+/* ============================ Email (Twilio Email) tools ============================ */
+Object.assign(WIDGETS, {
+  /* ---- Domain authentication record builder + SPF/DMARC checker ---- */
+  edHTML(){
+    return '<div class="widget" data-widget="ed"><div class="lbl">⚙ Interactive</div><h5>Domain authentication record builder and checker</h5>' +
+      '<div class="tp-grid"><label>Domain you send from<input class="ed-dom" value="example.com" spellcheck="false"></label>' +
+      '<label>Custom return path (optional)<input class="ed-rp" placeholder="em1234" spellcheck="false"></label>' +
+      '<label>Custom DKIM selector (optional)<input class="ed-sel" placeholder="tw" spellcheck="false"></label>' +
+      '<label>Setup method<select class="ed-mode"><option value="a">Automated (Entri / Domain Connect)</option><option value="m">Manual (copy the records)</option></select></label></div>' +
+      '<pre class="cc-code ed-recs"></pre>' +
+      '<div class="tp-note ed-tip"></div>' +
+      '<h5 style="margin-top:20px">Check your own SPF and DMARC records</h5>' +
+      '<label class="tr-full">SPF: the TXT record at the root domain<textarea class="ed-spf tr-expr" rows="2" spellcheck="false"></textarea></label>' +
+      '<label class="tr-full">DMARC: the TXT record at _dmarc.domain<textarea class="ed-dm tr-expr" rows="2" spellcheck="false"></textarea></label>' +
+      '<div class="opts"><label><a href="#" class="ed-bad">Load a broken example</a></label><label><a href="#" class="ed-good">Load a good example</a></label></div>' +
+      '<div class="cc-score ed-score"></div><ul class="cc-list ed-list"></ul></div>';
+  },
+  edInit(root){
+    const f = c => $("." + c, root);
+    const draw = () => {
+      const dom = (f("ed-dom").value.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "") || "example.com");
+      const rpRaw = f("ed-rp").value.trim().toLowerCase(), rp = rpRaw || "em1234";
+      const selRaw = f("ed-sel").value.trim().toLowerCase(), sel = selRaw || "tw";
+      const rows = [
+        ["CNAME", rp + "." + dom, "u1234567.wl123.sendgrid.net", "Return path: SPF and bounces"],
+        ["CNAME", sel + "._domainkey." + dom, sel + ".domainkey.u1234567.wl123.sendgrid.net", "DKIM"],
+        ["CNAME", sel + "2._domainkey." + dom, sel + "2.domainkey.u1234567.wl123.sendgrid.net", "DKIM (second selector)"],
+        ["TXT", "_dmarc." + dom, "v=DMARC1; p=none;", "DMARC (starter policy; yours to tighten)"],
+      ];
+      const w = [6, Math.max(...rows.map(r => r[1].length)), Math.max(...rows.map(r => r[2].length))];
+      let out = rows.map(r => r[0].padEnd(w[0]) + r[1].padEnd(w[1] + 2) + r[2].padEnd(w[2] + 2) + "# " + r[3]).join("\n");
+      if (rpRaw && !/^[a-z0-9-]+$/.test(rpRaw)) out += "\n\n# ✗ A return-path label should be letters, numbers and hyphens only.";
+      if (selRaw && !/^[a-z0-9-]+$/.test(selRaw)) out += "\n\n# ✗ A DKIM selector should be letters, numbers and hyphens only.";
+      out += "\n\n# 3 CNAMEs + 1 TXT. The CNAMEs point at SendGrid's infrastructure, which Twilio Email runs on,\n# so Twilio maintains the SPF include and DKIM keys behind them. No MX record: Twilio Email doesn't receive mail.";
+      f("ed-recs").textContent = out;
+      f("ed-tip").innerHTML = (f("ed-mode").value === "a"
+        ? "<b>Automated:</b> the Console detects your DNS provider (about 55 are supported, including Cloudflare, GoDaddy, Route 53 and Squarespace) and Entri writes these four records after you authorize it. "
+        : "<b>Manual:</b> the Console shows the four records with <b>Copy</b> buttons and a counter (<i>I have copied 0/4 records</i>). Add each at your DNS provider, then click <b>I have added 4/4 records</b> and <b>Complete</b>. At GoDaddy, Route 53 or Namecheap, enter only the host part (for example <code>em1234</code>), or the provider appends the domain twice. ") +
+        '<span class="warnline">Whichever you pick, the Console removes the other option for that domain.</span> The numbers (<code>em1234</code>, <code>tw</code>, <code>u1234567</code>, <code>wl123</code>) are placeholders; the Console generates the real values. The docs don\'t state the default return path or selector.';
+    };
+    const check = () => {
+      const spf = f("ed-spf").value.trim(), dm = f("ed-dm").value.trim();
+      const c = [];
+      if (spf) {
+        const recs = spf.split(/\n+/).filter(l => /v=spf1/i.test(l));
+        const s = (recs[0] || spf).replace(/^"|"$/g, "").trim(), terms = s.split(/\s+/).slice(1);
+        const multi = recs.length > 1 || (spf.match(/v=spf1/gi) || []).length > 1;
+        c.push(["SPF", multi ? 0 : 1, multi ? "More than one v=spf1 record. Two SPF records on one name is a permerror: SPF fails for everything. Merge them." : "One SPF record."]);
+        c.push(["SPF", /^v=spf1(\s|$)/i.test(s) ? 1 : 0, "Starts with v=spf1."]);
+        const look = terms.filter(t => /^[+~?-]?(include:|a$|a:|a\/|mx$|mx:|mx\/|ptr|exists:)/i.test(t) || /^redirect=/i.test(t));
+        c.push(["SPF", look.length > 10 ? 0 : look.length >= 8 ? 2 : 1, look.length + " DNS lookup" + (look.length === 1 ? "" : "s") + " at the top level (limit 10, RFC 7208). Each include: adds its own nested lookups, so check the full count with a tool such as MxToolbox."]);
+        if (terms.some(t => /^[+~?-]?ptr/i.test(t))) c.push(["SPF", 2, "Uses ptr. RFC 7208 says ptr SHOULD NOT be used."]);
+        const all = terms.find(t => /^[+~?-]?all$/i.test(t));
+        if (!all && !terms.some(t => /^redirect=/i.test(t))) c.push(["SPF", 2, "No all mechanism at the end. Add ~all (soft fail) or -all (fail)."]);
+        else if (all && /^\+?all$/i.test(all)) c.push(["SPF", 0, "Ends with " + all + ", which authorizes every server on the internet to send as you."]);
+        else if (all && /^\?all$/i.test(all)) c.push(["SPF", 2, "?all is neutral: it gives receivers no signal. Use ~all or -all."]);
+        else if (all) c.push(["SPF", 1, "Ends with " + all + "."]);
+        if (new TextEncoder().encode(s).length > 512) c.push(["SPF", 2, "Longer than 512 bytes. Flatten or trim includes."]);
+        if (/include:sendgrid\.net/i.test(s)) c.push(["SPF", 2, "include:sendgrid.net at the root isn't needed for Twilio Email. SPF is checked against the Return-Path, which is your return-path subdomain, and Twilio's CNAME covers it. At the root it just spends lookups (unless you also send through SendGrid without domain authentication)."]);
+      }
+      if (dm) {
+        const d = dm.replace(/^"|"$/g, "").trim(), tags = {};
+        d.split(";").map(x => x.trim()).filter(Boolean).forEach(p => { const [k, ...v] = p.split("="); tags[k.trim().toLowerCase()] = v.join("=").trim(); });
+        const p = (tags.p || "").toLowerCase(), sp = (tags.sp || "").toLowerCase();
+        c.push(["DMARC", /^v=DMARC1\s*(;|$)/.test(d) ? 1 : 0, /^v=DMARC1\s*(;|$)/.test(d) ? "Starts with v=DMARC1." : "Must start with v=DMARC1 (exact case, first tag)."]);
+        c.push(["DMARC", ["none", "quarantine", "reject"].includes(p) ? 1 : 0, p ? "Policy p=" + p + (["none", "quarantine", "reject"].includes(p) ? "." : " isn't valid: use none, quarantine or reject.") : "Missing p=. Only v and p are required, but p is required."]);
+        if (p === "none") c.push(["DMARC", 2, "p=none is what Twilio Email's domain setup creates. It meets the Gmail, Yahoo and Microsoft bulk-sender rule, but it only monitors. Plan the move: read the rua reports, fix every sender, then quarantine, then reject."]);
+        if (sp && !["none", "quarantine", "reject"].includes(sp)) c.push(["DMARC", 0, "sp=" + sp + " isn't valid."]);
+        c.push(["DMARC", /mailto:/i.test(tags.rua || "") ? 1 : 2, /mailto:/i.test(tags.rua || "") ? "Aggregate reports (rua) go to " + tags.rua + "." : "No rua= reporting address. The starter record has none. Without reports you can't safely tighten the policy; Yahoo 'strongly recommends' one."]);
+        if (tags.pct !== undefined) {
+          const n = +tags.pct, ok = /^\d+$/.test(tags.pct) && n >= 0 && n <= 100;
+          c.push(["DMARC", ok ? (n < 100 && p !== "none" ? 2 : 1) : 0, ok ? "pct=" + n + (n < 100 && p !== "none" ? ": the policy applies to only " + n + "% of failing mail. Fine for a ramp; BIMI needs 100." : ".") : "pct must be a whole number from 0 to 100."]);
+        }
+        if ((tags.aspf || "").toLowerCase() === "s") c.push(["DMARC", 2, "aspf=s (strict SPF alignment). Twilio Email's Return-Path is a subdomain (em1234.yourdomain), which never strictly matches a From of yourdomain. SPF alignment fails, so DKIM has to carry DMARC on its own."]);
+        if ((tags.adkim || "").toLowerCase() === "s") c.push(["DMARC", 2, "adkim=s (strict DKIM alignment). The From domain must exactly match the domain you authenticated."]);
+        if (tags.ruf) c.push(["DMARC", 2, "ruf= (forensic reports) is set. Many providers, including Microsoft, don't send them. Rely on rua."]);
+        const known = ["v", "p", "sp", "rua", "ruf", "pct", "adkim", "aspf", "fo", "rf", "ri"];
+        const unk = Object.keys(tags).filter(k => !known.includes(k));
+        if (unk.length) c.push(["DMARC", 2, "Unknown tag" + (unk.length > 1 ? "s" : "") + ": " + unk.join(", ") + ". Receivers ignore them, which usually means a typo."]);
+      }
+      if (!c.length) { f("ed-score").innerHTML = ""; f("ed-list").innerHTML = '<li><b>·</b><span>Paste an SPF or DMARC record, or load an example.</span></li>'; return; }
+      const fails = c.filter(x => x[1] === 0).length, warns = c.filter(x => x[1] === 2).length;
+      f("ed-score").innerHTML = '<div class="tr-verdict ' + (fails ? "no" : "yes") + '">' + (fails ? "✗ " + fails + " problem" + (fails > 1 ? "s" : "") : "✓ No blocking problems") + "<span>" + (c.length - fails - warns) + " of " + c.length + " checks pass" + (warns ? " · " + warns + " note" + (warns > 1 ? "s" : "") : "") + "</span></div>";
+      let g = "";
+      f("ed-list").innerHTML = c.map(([grp, ok, msg]) => (grp !== g ? '<li class="cc-g">' + (g = grp) + "</li>" : "") + '<li class="' + (ok === 1 ? "ok" : ok === 2 ? "warn" : "bad") + '"><b>' + (ok === 1 ? "✓" : ok === 2 ? "!" : "✗") + "</b>" + esc(msg) + "</li>").join("");
+    };
+    const fill = (s, d) => { f("ed-spf").value = s; f("ed-dm").value = d; check(); };
+    f("ed-bad").onclick = e => { e.preventDefault(); fill("v=spf1 include:_spf.google.com include:sendgrid.net include:mailgun.org include:servers.mcsv.net include:spf.protection.outlook.com a mx ptr include:zendesk.com include:_spf.salesforce.com include:mktomail.com +all\nv=spf1 include:sendgrid.net ~all", "v=DMARC1; p=quarantine; pct=150; aspf=s; ruf=mailto:forensics@example.com; adkm=r"); };
+    f("ed-good").onclick = e => { e.preventDefault(); fill("v=spf1 include:_spf.google.com include:spf.protection.outlook.com -all", "v=DMARC1; p=none; rua=mailto:dmarc@example.com; fo=1"); };
+    $$(".ed-dom,.ed-rp,.ed-sel", root).forEach(el => el.addEventListener("input", () => { draw(); check(); }));
+    f("ed-mode").addEventListener("change", draw);
+    $$(".ed-spf,.ed-dm", root).forEach(el => el.addEventListener("input", check));
+    draw(); check();
+  },
+
+  /* ---- Dedicated IP warmup planner (Twilio Email: 5 IPs max, shared-pool overflow) ---- */
+  ewPdf: [50, 100, 500, 1000, 2000, 4000, 8000, 16000, 25000, 35000, 50000, 75000, 100000, 150000, 200000, 275000, 375000, 500000, 650000, 825000, 1000000],
+  ewAuto: [20, 28, 39, 55, 77, 108, 151, 211, 295, 413, 579, 810, 1000, 1587, 2222, 3111, 4356, 6098, 8583, 11953, 16734, 23427, 32798, 45917, 64284, 89998, 125997, 176395, 246953, 345735, 484029, 677640, 948696, 1328175, 1859444, 2603222, 3644511, 5102316, 7143242, 10000539, 14000754, 19601056],
+  ewHTML(){
+    const today = new Date().toISOString().slice(0, 10);
+    return '<div class="widget" data-widget="ew"><div class="lbl">⚙ Interactive</div><h5>Dedicated IP warmup planner</h5><div class="tp-grid">' +
+      '<label>Target daily volume (all IPs)<input type="number" class="ew-vol" value="50000" min="0" step="10000"></label>' +
+      '<label>New dedicated IPs (max 5)<input type="number" class="ew-n" value="1" min="1" max="5"></label>' +
+      '<label>Method<select class="ew-mode"><option value="a">Automated warmup (default for new IPs)</option><option value="m">Manual (warmup PDF schedule)</option></select></label>' +
+      '<label>Sending window (hours a day)<input type="number" class="ew-win" value="8" min="1" max="24"></label>' +
+      '<label>Overflow behavior<select class="ew-of"><option value="dp">Default pool, then shared IPs</option><option value="sh">Shared IPs only</option></select></label>' +
+      '<label>Start date<input type="date" class="ew-start" value="' + today + '"></label></div>' +
+      '<div class="stats"><div class="stat"><div class="k">Per-IP daily target</div><div class="v ew-per">–</div></div><div class="stat"><div class="k">Days to target</div><div class="v ew-days">–</div></div>' +
+      '<div class="stat"><div class="k">Fully warm on</div><div class="v ew-end">–</div></div><div class="stat"><div class="k">Overflow, first 30 days</div><div class="v ew-ovf">–</div></div></div>' +
+      '<ul class="cc-list ww-log ew-list"></ul><div class="tp-note ew-note"></div></div>';
+  },
+  ewInit(root){
+    const v = c => Math.max(0, +$("." + c, root).value || 0);
+    const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M" : n >= 1e4 ? Math.round(n / 1e3) + "K" : Math.round(n).toLocaleString();
+    const run = () => {
+      const vol = v("ew-vol"), nRaw = Math.round(v("ew-n")) || 1, n = Math.min(5, Math.max(1, nRaw)), mode = $(".ew-mode", root).value, win = Math.min(24, Math.max(1, v("ew-win") || 1));
+      const per = Math.ceil(vol / n), start = new Date(($(".ew-start", root).value || new Date().toISOString().slice(0, 10)) + "T12:00:00");
+      const day = i => { const d = new Date(start); d.setDate(d.getDate() + i); return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
+      $(".ew-win", root).closest("label").style.opacity = mode === "a" ? 1 : .45;
+      $(".ew-of", root).closest("label").style.opacity = mode === "a" ? 1 : .45;
+      $(".ew-per", root).textContent = vol ? fmt(per) : "–";
+      const rows = []; let days = null, over = false, ovf30 = 0;
+      if (mode === "m") {
+        const pdf = WIDGETS.ewPdf;
+        for (let i = 0; i < pdf.length; i++) {
+          const cap = Math.min(pdf[i], per);
+          rows.push('<li class="' + (cap >= per ? "ok" : "") + '"><b>' + (i + 1) + '</b><span><span class="ww-t">' + day(i) + "</span> " + fmt(cap) + " per IP" + (n > 1 ? " · " + fmt(cap * n) + " total" : "") + (cap >= per ? " · <strong>at target</strong>" : "") + "</span></li>");
+          if (cap >= per) { days = i + 1; break; }
+        }
+        if (days === null) { over = true; days = pdf.length; }
+      } else {
+        const a = WIDGETS.ewAuto;
+        for (let i = 0; i < a.length; i++) {
+          const cap = a[i] * win, hit = cap >= per, spill = Math.max(0, per - cap) * n;
+          if (i < 30) ovf30 += spill;
+          if (i < 3 || hit || i % 3 === 0) rows.push('<li class="' + (hit ? "ok" : "") + '"><b>' + i + '</b><span><span class="ww-t">' + day(i) + "</span> " + a[i].toLocaleString() + "/hour × " + win + " h ≈ " + fmt(cap) + " per IP" + (hit ? " · <strong>covers your target</strong>" : " · " + fmt(spill) + " overflows") + "</span></li>");
+          if (hit) { days = i + 1; break; }
+        }
+        if (days === null) days = a.length;
+      }
+      $(".ew-days", root).textContent = vol ? days + (over ? "+" : "") : "–";
+      $(".ew-end", root).textContent = !vol ? "–" : over ? "Past day 21" : day(days - 1);
+      const ovEl = $(".ew-ovf", root);
+      ovEl.textContent = mode === "a" && vol ? fmt(ovf30) : "–";
+      ovEl.className = "v ew-ovf " + (mode === "a" && ovf30 > 1e6 ? "bad" : "good");
+      $(".ew-list", root).innerHTML = vol ? rows.join("") : '<li><b>·</b><span>Enter a target volume.</span></li>';
+      let note = "";
+      if (nRaw > 5) note += '<span class="warnline">Twilio Email allows at most 5 dedicated IPs per account; this plan uses 5.</span> ';
+      if (mode === "a") {
+        note += "New dedicated IPs enter Twilio Email's <b>41-day automated warmup</b>, which caps each IP <b>per hour</b>. This shows the hourly cap times your sending window. Mail over the cap overflows by your <b>Overflow behavior</b> setting (" + ($(".ew-of", root).value === "dp" ? "IPs in the <code>default</code> pool first, then Twilio's shared IPs" : "straight to Twilio's shared IPs") + "). Unlike SendGrid since June 2025, Twilio Email can use the shared pool for overflow, so a single new IP can warm on its own. ";
+        if (ovf30 > 1e6) note += '<span class="warnline">About ' + fmt(ovf30) + " would overflow in the first 30 days, more than the shared pool's 1M emails a month per account. The docs don't say what happens at that cap; beyond it, expect retries for up to 72 hours and then expiry. Lower the daily target during warmup, or add IPs.</span> ";
+        else if (ovf30) note += "About " + fmt(ovf30) + " would go out on shared IPs in the first 30 days, within the shared pool's 1M-a-month cap. That overflow carries shared-pool reputation, not yours. ";
+      } else {
+        note += "Manual days follow the Generic IP Warmup Schedule PDF the Twilio Email docs link to (50 on day 1 to 1M on day 21), per IP. Turn automated warmup off on the IP's <b>General</b> tab if you warm by hand. ";
+        if (over) note += '<span class="warnline">The PDF stops at 1M/day per IP. For ' + fmt(per) + "/day per IP, add IPs (up to 5).</span> ";
+      }
+      note += "Send to your most engaged recipients first; if blocks or deferrals rise, hold the previous day's volume. Re-warm any IP that hasn't sent in 30 days. Transactional mail can't follow a strict schedule, so move it over gradually.";
+      $(".ew-note", root).innerHTML = note;
+    };
+    $$("input,select", root).forEach(el => el.addEventListener("input", run));
+    run();
+  },
+
+  /* ---- Program health check ---- */
+  ehHTML(){
+    const num = (cls, label, val) => '<label>' + label + '<input type="number" class="' + cls + '" value="' + val + '" min="0" step="1"></label>';
+    const ck = (cls, label, on) => '<label><input type="checkbox" class="' + cls + '"' + (on ? " checked" : "") + "> " + label + "</label>";
+    return '<div class="widget" data-widget="eh"><div class="lbl">⚙ Interactive</div><h5>Email program health check</h5>' +
+      '<div class="tp-note">Enter last month\'s numbers from <b>Monitor → Insights → Email</b> (Overview and Delivery Errors), then tick what\'s in place.</div><div class="tp-grid" style="margin-top:12px">' +
+      num("eh-req", "Processed", 500000) + num("eh-del", "Delivered", 478000) + num("eh-bnc", "Bounced", 9000) + num("eh-blk", "Blocked", 11000) +
+      num("eh-spam", "Spam reports", 640) + num("eh-open", "Unique opens (machine opens excluded)", 52000) + num("eh-gmail", "Peak daily sends to Gmail personal", 9000) + "</div>" +
+      '<div class="opts">' + ck("eh-auth", "Domain authenticated (SPF + DKIM)", true) + ck("eh-dmarc", "DMARC published", true) + ck("eh-align", "From uses the authenticated domain", true) +
+      ck("eh-oc", "List-Unsubscribe + List-Unsubscribe-Post headers set", false) + ck("eh-48", "Unsubscribes honored within 2 days", true) + ck("eh-mkt", "Includes marketing mail", true) + "</div>" +
+      '<div class="stats"><div class="stat"><div class="k">Bounce rate</div><div class="v eh-b">–</div></div><div class="stat"><div class="k">Block rate</div><div class="v eh-k">–</div></div>' +
+      '<div class="stat"><div class="k">Spam report rate</div><div class="v eh-s">–</div></div><div class="stat"><div class="k">Unique open rate</div><div class="v eh-o">–</div></div></div>' +
+      '<div class="cc-score eh-score"></div><ul class="cc-list eh-list"></ul><div class="tp-note eh-note"></div></div>';
+  },
+  ehInit(root){
+    const v = c => Math.max(0, +$("." + c, root).value || 0), on = c => $("." + c, root).checked;
+    const pct = x => (x * 100).toFixed(x < 0.01 ? 2 : 1) + "%";
+    const run = () => {
+      const req = v("eh-req"), del = v("eh-del");
+      const b = req ? v("eh-bnc") / req : 0, k = req ? v("eh-blk") / req : 0, s = del ? v("eh-spam") / del : 0, o = del ? v("eh-open") / del : 0;
+      const set = (c, x, bad) => { const el = $("." + c, root); el.textContent = req ? pct(x) : "–"; el.className = "v " + c + " " + (bad ? "bad" : "good"); };
+      set("eh-b", b, b >= 0.05); set("eh-k", k, k > 0.03); set("eh-s", s, s >= 0.001); set("eh-o", o, o < 0.05);
+      const bulk = v("eh-gmail") >= 5000, c = [];
+      c.push(["Rates", b < 0.05 ? (b > 0.02 ? 2 : 1) : 0, "Bounces " + pct(b) + " of processed. Audit address collection if it's consistently above 5%." + (b > 0.02 && b < 0.05 ? " Check whether one provider is much higher than the average (Delivery issues by domain)." : "")]);
+      c.push(["Rates", k <= 0.03 ? 1 : 0, "Blocks " + pct(k) + ". Aim for 3% or less at each major provider. Blocks are reputation, content or policy refusals, and they repeat until you fix the cause."]);
+      c.push(["Rates", s < 0.001 ? 1 : s < 0.003 ? 2 : 0, "Spam reports " + pct(s) + " of delivered. Target under 0.1%; Gmail and Yahoo treat 0.3% as the ceiling." + (s >= 0.003 ? " At 0.3% Gmail stops offering mitigation until you've had 7 straight days below it." : "")]);
+      c.push(["Rates", o >= 0.05 ? 1 : 0, "Unique opens " + pct(o) + " with machine opens excluded. Below 5% usually means a large share is going to spam or to dead addresses."]);
+      c.push(["Rates", 2, "Insights' spam report count misses Gmail: Gmail has no per-recipient feedback loop. Check Gmail's real spam rate in Google Postmaster Tools."]);
+      const req2 = bulk ? 0 : 2, tag = bulk ? " Required: you're a bulk sender." : " Required at 5,000+/day; good practice before that.";
+      c.push(["Gmail / Yahoo / Microsoft", on("eh-auth") ? 1 : 0, on("eh-auth") ? "SPF and DKIM pass through domain authentication (Communications → Email → Domains)." : "Domain not authenticated. Twilio Email requires an authenticated domain matching the From address before it will send."]);
+      c.push(["Gmail / Yahoo / Microsoft", on("eh-dmarc") ? 1 : req2, on("eh-dmarc") ? "DMARC record published (the p=none starter record is enough for the rule)." : "No DMARC record. Twilio Email's domain setup includes one; check it was actually added." + tag + " Microsoft rejects non-compliant bulk mail with 550 5.7.515."]);
+      c.push(["Gmail / Yahoo / Microsoft", on("eh-align") ? 1 : req2, on("eh-align") ? "The From domain is the authenticated domain, so DKIM aligns." : "The From domain isn't the authenticated domain." + tag]);
+      if (on("eh-mkt")) c.push(["Gmail / Yahoo / Microsoft", on("eh-oc") ? 1 : req2, on("eh-oc") ? "List-Unsubscribe and List-Unsubscribe-Post (RFC 8058) headers set through content.headers." : "No one-click unsubscribe on marketing mail." + tag + " Twilio Email doesn't document adding these headers for you: set both in content.headers and process the unsubscribes yourself."]);
+      c.push(["Gmail / Yahoo / Microsoft", on("eh-48") ? 1 : req2, on("eh-48") ? "Unsubscribes honored within 2 days." : "Unsubscribes take longer than 2 days." + tag + " (The Twilio Email Policy allows 10 days; the mailbox providers' rule is 2.)"]);
+      const fails = c.filter(x => x[1] === 0).length;
+      $(".eh-score", root).innerHTML = '<div class="tr-verdict ' + (fails ? "no" : "yes") + '">' + (fails ? "✗ " + fails + " to fix" : "✓ Healthy") + "<span>" + (bulk ? "Bulk sender to Gmail (≥5,000/day). Bulk status is permanent." : "Below Gmail's 5,000/day bulk threshold.") + "</span></div>";
+      let g = "";
+      $(".eh-list", root).innerHTML = c.map(([grp, ok, msg]) => (grp !== g ? '<li class="cc-g">' + (g = grp) + "</li>" : "") + '<li class="' + (ok === 1 ? "ok" : ok === 2 ? "warn" : "bad") + '"><b>' + (ok === 1 ? "✓" : ok === 2 ? "!" : "✗") + "</b>" + esc(msg) + "</li>").join("");
+      $(".eh-note", root).innerHTML = "Bounce and block rates use processed; spam and open rates use delivered, the way Insights computes rates. The 5% bounce and 3% block lines are SendGrid's Deliverability Insights guidance (same infrastructure); Twilio Email's docs don't publish thresholds. Averages hide problems: repeat this per recipient domain using <b>Delivery issues by domain</b>. Twilio publishes no numbers that trigger enforcement.";
+    };
+    $$("input", root).forEach(el => el.addEventListener("input", run));
+    run();
+  },
+
+  /* ---- Response sorter: what does Email Logs show for this? ---- */
+  ebItems: [
+    ["250 2.0.0 OK 1733920000 a1-20020a05", "delivered", "A 250 means the receiving server accepted it: Delivered in Email Logs, DELIVERED on the API. Not a promise of the inbox."],
+    ["421 4.7.28 Our system has detected an unusual rate of unsolicited mail originating from your IP address. To protect our users from spam, mail sent from your IP address has been temporarily rate limited.", "deferred", "4xx is temporary. Twilio retries with backoff for up to 72 hours. Slow down at that provider."],
+    ["550 5.1.1 The email account that you tried to reach does not exist.", "bounce", "A permanent bad-address rejection, classified Invalid Address. The address goes on the Bounces list and future sends to it are dropped."],
+    ["550 5.7.26 Unauthenticated email from example.com is not accepted due to domain's DMARC policy.", "block", "Refused, but not because the address is bad: a Block. Fix authentication. Insights says future mailings to the address can still be attempted, so it repeats until fixed."],
+    ["You send to an address that hard-bounced last week.", "dropped", "Twilio doesn't attempt delivery: Dropped, because the address is on the Bounces list. Remove it from the list only if the address is fixed."],
+    ["421 4.7.23 This mail is unauthenticated, which poses a security risk to the sender and Gmail users. The sending IP does not have a PTR record, or the corresponding forward DNS entry does not match the sending IP.", "deferred", "Temporary, so it's retried. On a dedicated IP it means reverse DNS is missing; the Twilio Email docs don't cover reverse DNS, so raise it with Twilio Support."],
+    ["550 5.7.515 Access denied, sending domain example.com does not meet the required authentication level.", "block", "Outlook.com's bulk-sender rejection (since May 5, 2025). Not a bad address, so it's a Block. Fix SPF, DKIM and DMARC."],
+    ["452 4.2.2 The email account that you tried to reach is over quota.", "deferred", "A full mailbox is temporary, so it's retried. If it keeps failing it's classified Mailbox Unavailable. Stop mailing addresses that fail repeatedly."],
+    ["A message to a Yahoo address is still deferred 72 hours after the first attempt.", "block", "When the 72-hour retry window runs out, the deferrals page says the event becomes blocked. The glossary adds that the address goes on the Block list, while Insights says future mailings are still allowed. Treat it as a Block."],
+    ["The address is on Global Unsubscribes. You send it a marketing email.", "dropped", "Dropped. Twilio Email has no per-message bypass; only the account-level Address Allow List ignores unsubscribes, and that applies to every send."],
+    ["554 5.7.1 Service unavailable; client host [203.0.113.7] blocked using Spamhaus.", "block", "A blocklist rejection: classified Reputation and recorded as a Block. On shared IPs, Twilio handles Spamhaus listings; on a dedicated IP you request delisting yourself."],
+    ["The recipient marked last week's newsletter as spam at Yahoo. You email them again.", "dropped", "Twilio receives Yahoo's DKIM-based feedback loop, so the address is on Spam Reports. The next send is Dropped."],
+  ],
+  ebHTML(){
+    const cats = [["delivered", "Delivered"], ["deferred", "Deferred"], ["bounce", "Bounced"], ["block", "Blocked"], ["dropped", "Dropped"]];
+    return '<div class="widget" data-widget="eb"><div class="lbl">⚙ Interactive</div><h5>What does Email Logs show for this?</h5>' +
+      '<div class="tp-note">Each card is a receiving server\'s SMTP response, or a situation. Pick the status you\'d see in <b>Monitor → Logs → Email</b>.</div>' +
+      '<div class="eb-score tr-verdict yes" style="margin:12px 0">0 of ' + WIDGETS.ebItems.length + " sorted<span></span></div>" +
+      WIDGETS.ebItems.map((it, i) => '<div class="wc-card" data-i="' + i + '"><div class="wc-q">' + (/^\d{3} /.test(it[0]) ? "<code>" + esc(it[0]) + "</code>" : esc(it[0])) + '</div><div class="wc-opts">' +
+        cats.map(c => '<button type="button" class="ww-btn" data-c="' + c[0] + '">' + c[1] + "</button>").join("") + '</div><div class="wc-a"></div></div>').join("") +
+      '<div class="opts"><label><a href="#" class="eb-reset">Start again</a></label></div></div>';
+  },
+  ebInit(root){
+    const names = { delivered: "Delivered", deferred: "Deferred", bounce: "Bounced", block: "Blocked", dropped: "Dropped" };
+    const score = () => {
+      const done = $$(".wc-card.done", root), right = $$(".wc-card.right", root);
+      $(".eb-score", root).innerHTML = done.length + " of " + WIDGETS.ebItems.length + " sorted<span>" + right.length + " correct" + (done.length === WIDGETS.ebItems.length ? (right.length >= 10 ? ". Nice work." : ". Re-read 16.1, then try again.") : "") + "</span>";
+    };
+    $$(".wc-card", root).forEach(card => {
+      const [, ans, why] = WIDGETS.ebItems[+card.dataset.i];
+      $$("button", card).forEach(btn => btn.onclick = () => {
+        if (card.classList.contains("done")) return;
+        const ok = btn.dataset.c === ans;
+        card.classList.add("done", ok ? "right" : "wrong"); btn.classList.add(ok ? "pick-ok" : "pick-bad");
+        $$("button", card).find(x => x.dataset.c === ans).classList.add("pick-ok");
+        $(".wc-a", card).innerHTML = (ok ? "✓ " : "✗ It's <b>" + names[ans] + "</b>. ") + esc(why);
+        score();
+      });
+    });
+    $(".eb-reset", root).onclick = e => { e.preventDefault(); $$(".wc-card", root).forEach(c => { c.classList.remove("done", "right", "wrong"); $(".wc-a", c).textContent = ""; $$("button", c).forEach(b => b.classList.remove("pick-ok", "pick-bad")); }); score(); };
+  },
+});
+
 /* ============================ part quizzes & final exam ============================ */
 const TYPE_LABEL = { MC: "Multiple choice", MULTI: "Select all that apply", FILL: "Fill in the blank" };
 const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -3874,6 +4130,10 @@ function renderPage(p, anchor){
   $$('[data-widget="wc"]', view).forEach(WIDGETS.wcInit);
   $$('[data-widget="wt"]', view).forEach(WIDGETS.wtInit);
   $$('[data-widget="wp"]', view).forEach(WIDGETS.wpInit);
+  $$('[data-widget="ed"]', view).forEach(WIDGETS.edInit);
+  $$('[data-widget="ew"]', view).forEach(WIDGETS.ewInit);
+  $$('[data-widget="eh"]', view).forEach(WIDGETS.ehInit);
+  $$('[data-widget="eb"]', view).forEach(WIDGETS.ebInit);
   $$(".exam", view).forEach(el => examInit(el, p));
   const mark = $("#mark");
   if (mark) mark.onclick = () => {
